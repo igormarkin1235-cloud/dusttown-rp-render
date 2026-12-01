@@ -4,7 +4,7 @@ import test from 'node:test';
 import { generateWithFallbackProviders, getConfiguredProviders, resetProviderCooldowns } from './aiProviders';
 
 test('only providers with a key are used, model can be overridden', () => {
-  const list = getConfiguredProviders({ GROQ_API_KEY: 'k', MISTRAL_API_KEY: 'm', MISTRAL_MODEL: 'mistral-large-latest' } as any);
+  const list = getConfiguredProviders({ GROQ_API_KEY: 'gsk_fake', MISTRAL_API_KEY: 'm', MISTRAL_MODEL: 'mistral-large-latest' } as any);
   assert.deepEqual(list.map(p => `${p.id}:${p.model}`), ['groq:llama-3.3-70b-versatile', 'mistral:mistral-large-latest']);
 });
 
@@ -12,8 +12,8 @@ test('falls through to the next provider when one is rate limited', async () => 
   resetProviderCooldowns();
   const saved = { ...process.env };
   const realFetch = globalThis.fetch;
-  process.env.GROQ_API_KEY = 'g';
-  process.env.CEREBRAS_API_KEY = 'c';
+  process.env.GROQ_API_KEY = 'gsk_fake';
+  process.env.CEREBRAS_API_KEY = 'csk-fake';
   const calls: string[] = [];
   globalThis.fetch = (async (url: string) => {
     calls.push(url);
@@ -35,4 +35,19 @@ test('falls through to the next provider when one is rate limited', async () => 
     globalThis.fetch = realFetch;
     process.env = saved;
   }
+});
+
+test('keys are routed by format, not by the variable they were pasted into', async () => {
+  const { collectAiKeys } = await import('./aiKeys');
+  const keys = collectAiKeys({
+    GEMINI_API_KEY: 'AQ.Ab8FakeFakeFakeFakeFakeFake1',
+    GOOGLE_API_KEY: 'AIzaFakeFakeFakeFakeFakeFakeFakeFake12',
+    GROQ_API_KEY: 'AQ.Ab8FakeFakeFakeFakeFakeFake2',
+    OPENROUTER_API_KEY: 'sk-0123456789abcdef0123456789abcdef'
+  } as any);
+  assert.equal(keys.gemini.length, 3);
+  assert.deepEqual(keys.deepseek, ['sk-0123456789abcdef0123456789abcdef']);
+  assert.equal(keys.groq.length, 0);
+  const providers = getConfiguredProviders({ OPENROUTER_API_KEY: 'sk-0123456789abcdef0123456789abcdef' } as any);
+  assert.deepEqual(providers.map(p => `${p.name}:${p.model}`), ['DeepSeek:deepseek-chat']);
 });

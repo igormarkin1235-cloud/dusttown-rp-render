@@ -1,3 +1,5 @@
+import { collectAiKeys } from './aiKeys';
+
 /**
  * Console logging for Render logs. Every bot event shown in the Mini App panel
  * is mirrored here so it is visible in the Render dashboard / API logs too.
@@ -51,10 +53,10 @@ export function logEnvironmentSummary(): void {
   const names = [
     'NODE_ENV', 'RENDER', 'TELEGRAM_BOT_TOKEN', 'BLACKJACK_TELEGRAM_BOT_TOKEN', 'BOT_CONTROL_ADMIN_IDS',
     'TELEGRAM_GROUP_ID', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEYS', 'GROQ_API_KEY', 'CEREBRAS_API_KEY',
-    'OPENROUTER_API_KEY', 'MISTRAL_API_KEY', 'GITHUB_MODELS_TOKEN', 'CUSTOM_AI_API_KEY', 'YOUTUBE_API_KEY',
+    'OPENROUTER_API_KEY', 'DEEPSEEK_API_KEY', 'MISTRAL_API_KEY', 'GITHUB_MODELS_TOKEN', 'CUSTOM_AI_API_KEY', 'YOUTUBE_API_KEY',
     'FIREBASE_SERVICE_ACCOUNT_JSON', 'FIREBASE_STORAGE_BUCKET', 'APP_URL', 'DISABLE_TELEGRAM_POLLING'
   ];
-  const summary = names.map(name => {
+  const summary: string[] = names.map(name => {
     const value = process.env[name];
     if (!value) return `${name}=missing`;
     if (/TOKEN|KEY|JSON/.test(name)) {
@@ -64,5 +66,10 @@ export function logEnvironmentSummary(): void {
     }
     return `${name}=${shorten(value, 80)}`;
   });
+  try {
+    // Which AI each key really belongs to, detected by key format (values never logged).
+    const kinds = collectAiKeys();
+    summary.push('AI keys detected: ' + Object.entries(kinds).filter(([, v]: any) => v.length).map(([k, v]: any) => `${k}×${v.length}`).join(', '));
+  } catch (_) {}
   serverLog('Env', 'info', summary.join(' | '));
 }

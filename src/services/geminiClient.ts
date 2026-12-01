@@ -10,6 +10,7 @@
  */
 import { GoogleGenAI } from '@google/genai';
 import { serverLog } from './serverLog';
+import { collectAiKeys } from './aiKeys';
 import { generateWithFallbackProviders, getConfiguredProviders, resetProviderCooldowns } from './aiProviders';
 
 // Fastest reliable model first. Measured on the free tier (Dec 2026): gemini-2.5-flash
@@ -45,8 +46,7 @@ function isThinkingConfigRejected(error: any): boolean {
 }
 
 export function getGeminiApiKeys(env: NodeJS.ProcessEnv = process.env): string[] {
-  const raw = [env.GEMINI_API_KEY, env.GOOGLE_API_KEY, ...(env.GEMINI_API_KEYS || '').split(',')];
-  return [...new Set(raw.map(key => (key || '').trim().replace(/^["']|["']$/g, '')).filter(Boolean))];
+  return collectAiKeys(env).gemini;
 }
 
 export function getGeminiModels(env: NodeJS.ProcessEnv = process.env): string[] {

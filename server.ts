@@ -148,6 +148,13 @@ let botStateSync: BotStateSync | null = null;
 
 // Render sends SIGTERM before stopping/redeploying the container: save the last
 // changes to Firebase so nothing typed in the final seconds is lost.
+process.on('unhandledRejection', (reason: any) => {
+  console.error('[Process] Unhandled promise rejection:', reason?.stack || reason);
+});
+process.on('exit', code => {
+  console.log(`[Process] exiting with code ${code}`);
+});
+
 let shuttingDown = false;
 process.on('SIGTERM', () => {
   if (shuttingDown) return;
@@ -678,10 +685,13 @@ async function initializeFirebasePersistence() {
       return;
     }
 
-    console.info('[Persistence] Firebase is empty; seeding it from the local data snapshot');
+    console.info('[Persistence] Firebase is empty; seeding it from the local data snapshot (in the background)');
     saveData(localState);
-    await cloudSaveQueue;
-    if (!firebaseHealthy) throw new Error(firebaseLastError || 'Initial Firebase save failed');
+    cloudSaveQueue.then(() => {
+      console.info(firebaseHealthy
+        ? '[Persistence] Initial Firebase seed finished'
+        : `[Persistence] Initial Firebase seed failed: ${firebaseLastError || 'unknown error'}`);
+    });
   } catch (error: any) {
     firebaseConnected = false;
     firebaseHealthy = false;
@@ -3203,7 +3213,20 @@ app.post('/api/data', (req, res) => {
 
 // Mount Vite or serve static
 async function startServer() {
-  await initializeFirebasePersistence();
+  // Keep the event loop alive while Firebase starts up: a Firestore call that waits on
+  // unref'd timers otherwise lets Node exit silently ("Application exited early" on Render).
+  const startupHold = setInterval(() => undefined, 1000);
+  try {
+    await Promise.race([
+      initializeFirebasePersistence(),
+      new Promise(resolve => setTimeout(() => {
+        console.warn('[Persistence] Firebase startup is taking longer than 45s; continuing, sync keeps running in the background');
+        resolve(undefined);
+      }, 45000))
+    ]);
+  } finally {
+    clearInterval(startupHold);
+  }
 
   const distDir = path.join(__dirname, 'dist');
   const indexHtmlPath = path.join(distDir, 'index.html');

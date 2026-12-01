@@ -5,6 +5,7 @@
  * <PROVIDER>_MODEL. Most of them have a free tier.
  */
 import { serverLog } from './serverLog';
+import { AiKeyKind, collectAiKeys } from './aiKeys';
 
 export interface OpenAICompatibleProvider {
   id: string;
@@ -20,6 +21,7 @@ export const OPENAI_COMPATIBLE_PROVIDERS: OpenAICompatibleProvider[] = [
   { id: 'groq', name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', keyEnv: 'GROQ_API_KEY', modelEnv: 'GROQ_MODEL', defaultModel: 'llama-3.3-70b-versatile' },
   { id: 'cerebras', name: 'Cerebras', baseUrl: 'https://api.cerebras.ai/v1', keyEnv: 'CEREBRAS_API_KEY', modelEnv: 'CEREBRAS_MODEL', defaultModel: 'llama-3.3-70b' },
   { id: 'openrouter', name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', keyEnv: 'OPENROUTER_API_KEY', modelEnv: 'OPENROUTER_MODEL', defaultModel: 'meta-llama/llama-3.3-70b-instruct:free', extraHeaders: { 'X-Title': 'DustTown RP' } },
+  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', keyEnv: 'DEEPSEEK_API_KEY', modelEnv: 'DEEPSEEK_MODEL', defaultModel: 'deepseek-chat' },
   { id: 'mistral', name: 'Mistral', baseUrl: 'https://api.mistral.ai/v1', keyEnv: 'MISTRAL_API_KEY', modelEnv: 'MISTRAL_MODEL', defaultModel: 'mistral-small-latest' },
   { id: 'github', name: 'GitHub Models', baseUrl: 'https://models.github.ai/inference', keyEnv: 'GITHUB_MODELS_TOKEN', modelEnv: 'GITHUB_MODELS_MODEL', defaultModel: 'openai/gpt-4.1-mini' },
   { id: 'custom', name: 'Custom', baseUrl: '', keyEnv: 'CUSTOM_AI_API_KEY', modelEnv: 'CUSTOM_AI_MODEL', defaultModel: '' }
@@ -37,12 +39,20 @@ export interface ConfiguredProvider {
 }
 
 export function getConfiguredProviders(env: NodeJS.ProcessEnv = process.env): ConfiguredProvider[] {
+  const keys = collectAiKeys(env);
   const result: ConfiguredProvider[] = [];
   for (const p of OPENAI_COMPATIBLE_PROVIDERS) {
-    const apiKey = (env[p.keyEnv] || '').trim();
-    const baseUrl = p.id === 'custom' ? (env.CUSTOM_AI_BASE_URL || '').trim().replace(/\/$/, '') : p.baseUrl;
     const model = (env[p.modelEnv] || '').trim() || p.defaultModel;
-    if (apiKey && baseUrl && model) result.push({ id: p.id, name: p.name, baseUrl, apiKey, model, extraHeaders: p.extraHeaders });
+    if (p.id === 'custom') {
+      const apiKey = (env[p.keyEnv] || '').trim();
+      const baseUrl = (env.CUSTOM_AI_BASE_URL || '').trim().replace(/\/$/, '');
+      if (apiKey && baseUrl && model) result.push({ id: p.id, name: p.name, baseUrl, apiKey, model });
+      continue;
+    }
+    // Keys are matched by their format, whatever variable they were saved under.
+    keys[p.id as AiKeyKind]?.forEach((apiKey, i) => {
+      result.push({ id: i ? `${p.id}${i + 1}` : p.id, name: p.name, baseUrl: p.baseUrl, apiKey, model, extraHeaders: p.extraHeaders });
+    });
   }
   return result;
 }

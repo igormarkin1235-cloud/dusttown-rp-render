@@ -178,7 +178,9 @@ export class FirebaseCloudStore {
           await this.bucket.getMetadata();
         }
       } catch (bErr: any) {
-        console.warn('[Firebase Storage] Bucket warning; Firestore data storage will continue normally:', bErr?.message || bErr);
+        // Without a working bucket, images stay on local disk instead of failing one by one.
+        this.bucket = null;
+        console.warn('[Firebase Storage] Bucket unavailable, images will be kept locally:', bErr?.message || bErr);
       }
 
       if (this.firestore) {
