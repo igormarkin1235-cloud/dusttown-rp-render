@@ -46,6 +46,9 @@ export const BLACKJACK_GEMINI_MODEL = 'gemini-3.8-flash';
 let lastInterBotTriggerTime = 0;
 const INTER_BOT_COOLDOWN_MS = 60 * 1000; // 1 minute minimum cooldown to prevent loops
 
+/** The only thing a bot says when every AI provider is down: no canned role-play. */
+export const BOT_OFFLINE_REPLY = '📡 Бот не отвечает, связь потеряна.';
+
 export interface BlackjackCommandParseResult {
   isBlackjackTrigger: boolean;
   action: 'mute' | 'unmute' | 'ban' | 'unban' | 'bot_block' | 'bot_unblock' | 'blacklist' | 'status' | 'help' | 'chat';
@@ -264,9 +267,8 @@ export function buildBlackjackPrompt(
       .map(message => `${message.username}: ${message.text}`)
       .join('\n')}\n\n`
     : '';
-  return `${chatContext}Текущее обращение от ${senderDisplayName}: "${text}".
-${memoryContext ? `${memoryContext}\n` : ''}Ответь кратко (2-4 предложения) в своем фирменном характере Блэкджек (Project Horizons): строгая и колкая цундере, которая ворчит на всех, но искренне заботится о Даст Тауне. С обычными участниками держи дистанцию и язви без унижения; с подтвержденными администраторами будь заметно теплее и мягче, сохраняя характер. Если собеседнику плохо — поддержи, не отмахивайся.
-Учитывай историю лишь как контекст, не отвечай на старые реплики вместо текущего обращения. Если спрашивают о командах или правилах, объясни чётко и без лишней воды.`;
+  return `${chatContext}Сейчас к тебе обращается ${senderDisplayName}: "${text}".
+${memoryContext ? `${memoryContext}\n` : ''}Ответь как Блэкджек — коротко и по-человечески, на это последнее сообщение. История выше — только контекст.`;
 }
 
 /**
@@ -413,15 +415,7 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
         }
       } catch (_) {}
 
-      const brushOffs = [
-        `🔫 **Копыта придержи, бродяга.** Ты кем себя возомнил — смотрителем Стойла 99? Наручники и карцер работают только по приказу шерифов и администрации (@админов). А ты сиди смирно и не пытайся отдавать мне команды.`,
-        `🥃 **Ага, сейчас, разбежалась.** Я подчиняюсь только шерифам поселения. Вот получишь значок и допуск службы безопасности — тогда и поговорим, а пока займись своими делами.`,
-        `💥 **Слышь, сталкер, палец с курка убери.** Командовать службой безопасности здесь не в твоей юрисдикции. Ещё раз попробуешь мной помыкать — сама тебя в изолятор определю для профилактики!`,
-        `🃏 **Ха, шустрый какой.** Заказы на наручники я от простых зевак не принимаю. Если кто-то нарушает — зови шерифов, а мной распоряжаться нечего.`,
-        `📻 **Твой рапорт отправлен прямиком в мусорку.** У тебя нет жетона шерифа. Не лезь под горячее копыто, пока я не вспомнила, где оставила свой боевой дробовик.`,
-        `🛡️ **Осади назад.** В Стойле 99 субординация строгая. Командовать мутами и банами могут только дежурные офицеры, а ты тут обычный посетитель. Отдыхай.`
-      ];
-      const pick = brushOffs[Math.floor(Math.random() * brushOffs.length)];
+      const pick = '⛔ Мут и бан выдают только админы.';
       return {
         replyText: pick,
         actionTaken: 'brush_off_unauthorized'
@@ -482,7 +476,7 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
             source: 'Blackjack',
             systemInstruction: getBlackjackSystemPrompt(),
             prompt: `Ты только что по приказу шерифа ${adminTag} заткнула ${target} на ${formatDuration(dur)}. Причина: "${reason}".
-Выдай ОДНУ короткую дерзкую фразу (до 20 слов) — как вышибала, который с удовольствием захлопнул рот нарушителю. Стёб и чёрный юмор пустошей, можно грубовато и крепкое словцо, но без оскорблений по внешности, нации и т.п. Обратись к ${target} напрямую. Без кавычек, без списка, без повторения причины и срока.
+Выдай ОДНУ короткую дерзкую фразу (до 20 слов) — как модератор, который с удовольствием закрыл рот нарушителю. Стёб, можно грубовато и крепкое словцо, но без оскорблений по внешности, нации и т.п. Обратись к ${target} напрямую. Без кавычек, без звёздочек, без повторения причины и срока.
 Примеры тона: «Завалила ебало непослушному мальчику», «Тссс, ${target}. Взрослые разговаривают», «Всё, говорилка на подзарядке».`,
             temperature: 0.95,
             maxOutputTokens: 80,
@@ -491,18 +485,9 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
           joke = resp.text.trim().split('\n')[0].replace(/^["«]|["»]$/g, '');
         }
       } catch (_) {}
-      if (!joke) {
-        const jokes = [
-          `Тссс, ${target}. Взрослые разговаривают.`,
-          `Всё, ${target}, говорилка на подзарядке.`,
-          `Завалила ебало непослушному мальчику. Следующий?`,
-          `${target}, посиди в карцере, подумай о жизни. Дробовик посторожит.`,
-          `Микрофон ${target} отправлен на переплавку. Временно.`
-        ];
-        joke = jokes[Math.floor(Math.random() * jokes.length)];
-      }
+
       return {
-        replyText: `💥 ${joke}\n\n${card}`,
+        replyText: joke ? `💥 ${joke}\n\n${card}` : card,
         actionTaken: 'mute',
         moderationRecord: muteRec,
         targetUserId: targetUserIdOverride
@@ -610,29 +595,12 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
       return { replyText, actionTaken: 'chat_ai' };
     }
   } catch (err) {
-    console.warn('Blackjack Gemini call failed, using dynamic lore fallback:', err);
-  }
-
-  // Dynamic fallback in character (no repetitive template!)
-  const name = senderDisplayName || senderUsername || 'сталкер';
-  const cleanLower = text.toLowerCase();
-  let fallbackReply = `🚬 **Блэкджек на связи.** Стволы начищены, в Стойле 99 всё спокойно. Держи ухо востро, ${name}, пустошь ошибок не прощает.`;
-
-  if (cleanLower.includes('привет') || cleanLower.includes('здравствуй') || cleanLower.includes('хай') || cleanLower.includes('ку')) {
-    fallbackReply = `🚬 Здорово, ${name}. Я на посту у гермошлюза. Если по делу — выкладывай быстро, а если просто поболтать — не путайся под копытами, пока я патроны считаю.`;
-  } else if (cleanLower.includes('как дела') || cleanLower.includes('как ты') || cleanLower.includes('что делаешь')) {
-    fallbackReply = `🔫 Дела в порядке, ${name}: дробовик смазан, наручники на поясе, на радаре чисто. Слежу, чтобы никто в чате не превратил всё в балаган. У тебя всё тихо?`;
-  } else if (cleanLower.includes('кто ты') || cleanLower.includes('о себе') || cleanLower.includes('джеки')) {
-    fallbackReply = `🛡️ Я офицер безопасности Блэкджек из Стойла 99. Моя работа — охранять порядок в Даст Тауне, вешать муты на дебоширов и помогать шерифам. Не нарушай правил — и мы поладим.`;
-  } else if (cleanLower.includes('правил') || cleanLower.includes('закон')) {
-    fallbackReply = `📋 Правила простые, ${name}: никакого спама, взаимного дерьма, токсичности и рекламы. За соблюдением слежу я и Пипка. Нарушишь — получишь 10 минут тишины в карцере без лишних предупреждений.`;
-  } else if (cleanLower.includes('помоги') || cleanLower.includes('хелп') || cleanLower.includes('команд')) {
-    fallbackReply = `⚙️ По командам: \`/bj_topic <ссылка> <режим>\` для настройки топиков, \`/bj_topics\` список веток, «Блэкджек, статус @юзер» для досье, а для админов — команды мута и бана. Выкладывай, в чём затык!`;
+    console.warn('Blackjack AI unavailable:', (err as any)?.message || err);
   }
 
   return {
-    replyText: fallbackReply,
-    actionTaken: 'chat_fallback'
+    replyText: BOT_OFFLINE_REPLY,
+    actionTaken: 'ai_offline'
   };
 }
 

@@ -20,6 +20,7 @@ import { extractSongSearchQuery, searchYouTubeTrack } from './src/services/youtu
 import { generateLittlepipVoice } from './src/services/littlepipVoice';
 import {
   getLittlepipSettings,
+  checkTopicPermissions,
   updateLittlepipSettings,
   setTopicConfig,
   removeTopicConfig,
@@ -86,6 +87,8 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
+import { classifyLoggedError, rememberOwner, reportIncident, setAlertSender } from './src/services/ownerAlerts';
+import { setErrorHook } from './src/services/serverLog';
 import { rememberPipGroup, getPipGroups, planNukeTargets } from './src/services/pipGroups';
 import { getGeminiApiKeys } from './src/services/geminiClient';
 import { getConfiguredProviders } from './src/services/aiProviders';
@@ -150,6 +153,29 @@ let botStateSync: BotStateSync | null = null;
 // changes to Firebase so nothing typed in the final seconds is lost.
 process.on('unhandledRejection', (reason: any) => {
   console.error('[Process] Unhandled promise rejection:', reason?.stack || reason);
+  reportIncident('Littlepip', 'на сервере необработанная ошибка', String(reason?.message || reason));
+});
+
+// Pipka and Blackjack DM the owner when something breaks (what, when, why).
+setAlertSender(async (bot, chatId, text) => {
+  const token = bot === 'Blackjack' ? process.env.BLACKJACK_TELEGRAM_BOT_TOKEN : process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return false;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(10000)
+    });
+    const data: any = await res.json().catch(() => ({}));
+    return Boolean(data?.ok);
+  } catch {
+    return false;
+  }
+});
+setErrorHook((source, text) => {
+  const incident = classifyLoggedError(source, text);
+  if (incident) reportIncident(incident.bot, incident.what, text);
 });
 process.on('exit', code => {
   console.log(`[Process] exiting with code ${code}`);
@@ -601,6 +627,7 @@ function saveData(data: any): Promise<void> {
         firebaseHealthy = false;
         firebaseLastError = error?.message || 'Firebase write failed';
         console.error('[Firebase persistence] Save failed; local JSON remains available:', firebaseLastError);
+        reportIncident('Littlepip', 'не сохраняются данные в Firebase', String(firebaseLastError));
       });
     }
     return firebaseConnected ? cloudSaveQueue : Promise.resolve();
@@ -869,26 +896,31 @@ async function isTelegramGroupAdmin(
   return { isAdmin: false, isOwner: false };
 }
 
+/** Name of the forum topic a message belongs to, when Telegram includes it. */
+function topicNameFromMessage(message: any): string | undefined {
+  return message.forum_topic_created?.name ||
+    message.forum_topic_edited?.name ||
+    message.reply_to_message?.forum_topic_created?.name ||
+    undefined;
+}
+
+/**
+ * Telegram has no Bot API call that lists a group's topics, so both bots register every
+ * topic the moment they see any message in it (with its real name when available).
+ * New topics then show up in the Mini App bot panel for configuration.
+ */
 async function discoverTelegramTopic(message: any): Promise<void> {
-  const threadId = message.message_thread_id ?? (
-    message.forum_topic_created ? message.message_id : undefined
-  );
-  if (
-    message.chat?.type !== 'supergroup' ||
-    threadId === undefined ||
-    !Number.isFinite(Number(threadId)) ||
-    !botInfo?.id
-  ) {
+  if (message.chat?.type !== 'supergroup') return;
+  const threadId = message.is_topic_message || message.forum_topic_created
+    ? (message.message_thread_id ?? message.message_id)
+    : undefined;
+  const name = topicNameFromMessage(message);
+  if (threadId === undefined || !Number.isFinite(Number(threadId))) {
+    // General topic / plain supergroup: make sure 'root' exists.
+    checkTopicPermissions('root');
     return;
   }
-
-  const admins = await getTelegramChatAdmins(message.chat.id);
-  if (!admins.some(admin => String(admin.userId) === String(botInfo.id))) return;
-
-  registerDiscoveredTopic(
-    Number(threadId),
-    message.forum_topic_created?.name || message.forum_topic_edited?.name
-  );
+  checkTopicPermissions(Number(threadId), name);
 }
 
 async function sendLittlepipReply(
@@ -1059,6 +1091,7 @@ async function handleTelegramUpdate(update: any) {
   if (!msg) return;
 
   rememberPipGroup(msg.chat);
+  rememberOwner(msg.from);
   await discoverTelegramTopic(msg);
 
   const isMedia = Boolean(
@@ -1185,7 +1218,7 @@ async function handleTelegramUpdate(update: any) {
     if (hasPipMention(text) || msg.reply_to_message?.from?.is_bot) {
       await tgApi('sendMessage', {
         chat_id: chatId,
-        text: '📻 *[В динамике Pip-Buck слышен треск помех и щелчок реле]*\n— Тьфу, помехи от радиационного фона частоту глушат! Дайте мне минутку подкрутить клемму в терминале, и я снова на связи!',
+        text: '📡 Бот не отвечает, связь потеряна.',
         reply_to_message_id: msg.message_id,
         ...(msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {})
       });

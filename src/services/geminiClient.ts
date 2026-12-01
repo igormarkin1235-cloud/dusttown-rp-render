@@ -13,19 +13,18 @@ import { serverLog } from './serverLog';
 import { collectAiKeys } from './aiKeys';
 import { generateWithFallbackProviders, getConfiguredProviders, resetProviderCooldowns } from './aiProviders';
 
-// Fastest reliable model first. Measured on the free tier (Dec 2026): gemini-2.5-flash
-// with thinking off answers in ~0.6-1s and keeps the character from the system prompt,
-// while the 3.x flash models are often overloaded (503) or take 15-25s. They stay in
-// the chain as fallbacks; overloaded models are skipped for a few minutes.
+// Order measured on this project's free-tier keys (Dec 2026): flash-lite answers in
+// ~1-2s and is available to new keys; gemini-2.5-flash is closed to new users (404) and
+// the 3.x flash models are often overloaded (503) or slow, so they come later.
 export const DEFAULT_GEMINI_MODELS = [
+  'gemini-flash-lite-latest',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
   'gemini-2.5-flash',
   'gemini-3.6-flash',
   'gemini-3.5-flash',
-  'gemini-flash-lite-latest',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite'
-];
+  'gemini-3.8-flash'
+]
 
 const DEFAULT_ATTEMPT_TIMEOUT_MS = 6000;
 const DEFAULT_TOTAL_BUDGET_MS = 15000;

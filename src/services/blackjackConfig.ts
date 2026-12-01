@@ -134,6 +134,25 @@ export function parseBlackjackTopicLink(input: string): { threadId: string; rawU
 /**
  * Добавить или обновить топик для Блэкджек по ссылке или ID
  */
+/**
+ * Registers a topic Blackjack has seen (answers by default) or fills in its real name.
+ * Existing permissions are never changed here.
+ */
+export function registerBlackjackTopic(threadId: string, title?: string): void {
+  const cfg = loadBlackjackConfig();
+  cfg.topics = cfg.topics || {};
+  const existing = cfg.topics[threadId];
+  const fallbackTitle = threadId === 'root' ? 'Главная ветка' : `Топик #${threadId}`;
+  if (existing) {
+    if (!title || existing.title === title || !/^(Топик #|Главная ветка)/.test(existing.title)) return;
+    existing.title = title;
+  } else {
+    if (cfg.readOnlyTopicIds.includes(threadId) || cfg.forbiddenTopicIds.includes(threadId)) return;
+    cfg.topics[threadId] = { threadId, title: title || fallbackTitle, permission: 'read_write', notes: 'Обнаружен в группе', enabled: true };
+  }
+  saveBlackjackConfig(cfg);
+}
+
 export function setBlackjackTopic(
   inputLinkOrId: string,
   permission: BlackjackTopicPermission = 'read_write',

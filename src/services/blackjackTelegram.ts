@@ -8,11 +8,13 @@ import {
   checkBlackjackTopicPermission,
   setBlackjackTopic,
   parseBlackjackTopicLink,
-  isAuthorizedBlackjackAdmin
+  isAuthorizedBlackjackAdmin,
+  registerBlackjackTopic
 } from './blackjackConfig';
 import { handleBlackjackMessage, hasBlackjackMention, hasPendingBlackjackReason, isModerationCommand } from './blackjackAgent';
 import { executeTelegramModerationAction } from './blackjackModeration';
 import { serverLog, describeTelegramUpdate } from './serverLog';
+import { rememberOwner } from './ownerAlerts';
 import {
   rememberBlackjackObservation,
   getBlackjackMemory,
@@ -376,7 +378,13 @@ async function processBlackjackUpdate(
 
   const chatId = msg.chat.id;
   const topicId = msg.is_topic_message ? String(msg.message_thread_id) : undefined;
+  if (msg.chat?.type === 'supergroup') {
+    // Telegram cannot list topics for bots: remember each one as soon as it shows up.
+    const topicName = msg.forum_topic_created?.name || msg.forum_topic_edited?.name || msg.reply_to_message?.forum_topic_created?.name;
+    try { registerBlackjackTopic(topicId || 'root', topicName); } catch (_) {}
+  }
   const user = msg.from;
+  rememberOwner(user);
   if (!user || user.is_bot) return;
 
   const text = (typeof msg.text === 'string' ? msg.text : msg.caption || '').trim();

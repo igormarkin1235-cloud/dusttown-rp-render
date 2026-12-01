@@ -47,8 +47,7 @@ test('without any AI key Littlepip says the AI is unavailable instead of canned 
   try {
     const reply = await generateLittlepipText('Пипка, привет!', '@tester', 'chat');
 
-    assert.match(reply, /@tester/);
-    assert.match(reply, /ИИ сейчас не отвечает/);
+    assert.equal(reply, '📡 Бот не отвечает, связь потеряна.');
   } finally {
     if (geminiKey === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = geminiKey;

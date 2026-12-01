@@ -21,8 +21,20 @@ export function redactSecrets(text: string): string {
 
 export type ServerLogLevel = 'info' | 'message' | 'action' | 'error' | 'warn';
 
+let errorHook: ((source: string, text: string) => void) | null = null;
+let inErrorHook = false;
+
+/** Called for every error line (used to alert the owner in Telegram). */
+export function setErrorHook(fn: ((source: string, text: string) => void) | null): void {
+  errorHook = fn;
+}
+
 export function serverLog(source: string, level: ServerLogLevel, text: string): void {
   const line = `[${new Date().toISOString()}] [${source}] [${level.toUpperCase()}] ${redactSecrets(text)}`;
+  if (level === 'error' && errorHook && !inErrorHook) {
+    inErrorHook = true;
+    try { errorHook(source, redactSecrets(text)); } catch (_) {} finally { inErrorHook = false; }
+  }
   if (level === 'error') console.error(line);
   else if (level === 'warn') console.warn(line);
   else console.log(line);

@@ -10,3 +10,6 @@ dusttown-rp-render.zip
 *.zip
 .dusttown_data.json
 .littlepip_groups.json
+.bot_owner.json
+.blackjack_config.json
+.littlepip_memory.json

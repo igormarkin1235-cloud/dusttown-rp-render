@@ -409,8 +409,8 @@ export class FirebaseCloudStore {
     try {
       const normalized = await this.externalizeInlineImages(state) as AppStateData;
       const writer = this.firestore.bulkWriter();
-      await this.replaceStateCollections(writer, normalized);
-      await writer.close();
+      const operations = await this.replaceStateCollections(writer, normalized);
+      await this.finishBulk(writer, operations);
       await this.root.set({
         schemaVersion: normalized.schemaVersion || 0,
         lastUpdated: normalized.lastUpdated || new Date().toISOString(),
@@ -464,12 +464,11 @@ export class FirebaseCloudStore {
     try {
       const normalized = await this.externalizeInlineImages(state) as CloudChatState;
       const writer = this.firestore.bulkWriter();
-      const operations = [
+      const queued = await Promise.all([
         this.replaceCollection(writer, 'chatMessages', normalized.messages || []),
         this.replaceCollection(writer, 'nukeAlerts', normalized.nukeAlerts || [])
-      ];
-      await Promise.all(operations);
-      await writer.close();
+      ]);
+      await this.finishBulk(writer, queued.flat());
       return normalized;
     } catch (err) {
       console.error('[Firebase] saveChatState error:', err);
@@ -477,11 +476,26 @@ export class FirebaseCloudStore {
     }
   }
 
-  private async replaceStateCollections(writer: BulkWriter, state: AppStateData) {
-    await Promise.all(stateCollections.map(({ key, collection }) => {
+  private async replaceStateCollections(writer: BulkWriter, state: AppStateData): Promise<Array<Promise<any>>> {
+    const queued = await Promise.all(stateCollections.map(({ key, collection }) => {
       const items = Array.isArray(state[key]) ? state[key] as any[] : [];
       return this.replaceCollection(writer, collection, items);
     }));
+    return queued.flat();
+  }
+
+  /**
+   * BulkWriter only sends a batch when it is full or when flush()/close() is called, so
+   * awaiting the individual writes before close() deadlocks (the first Firebase seed hung
+   * forever). Close first, then check how the queued writes went.
+   */
+  private async finishBulk(writer: BulkWriter, operations: Array<Promise<any>>): Promise<void> {
+    await writer.close();
+    const results = await Promise.allSettled(operations);
+    const failed = results.filter(r => r.status === 'rejected') as PromiseRejectedResult[];
+    if (failed.length) {
+      throw new Error(`${failed.length}/${results.length} Firestore writes failed: ${failed[0].reason?.message || failed[0].reason}`);
+    }
   }
 
   public async saveSingleProfile(profile: any): Promise<void> {
@@ -498,8 +512,9 @@ export class FirebaseCloudStore {
     }
   }
 
-  private async replaceCollection(writer: BulkWriter, name: string, items: any[]) {
-    if (!this.root) return;
+  /** Queues the writes on the BulkWriter and returns their promises (not awaited here). */
+  private async replaceCollection(writer: BulkWriter, name: string, items: any[]): Promise<Array<Promise<any>>> {
+    if (!this.root) return [];
     const collection = this.root.collection(name);
     let oldHashes = this.collectionHashes.get(name);
     if (!oldHashes) {
@@ -517,8 +532,9 @@ export class FirebaseCloudStore {
       desiredHashes.set(id, hash);
       if (oldHashes!.get(id) !== hash) operations.push(writer.set(collection.doc(id), payload, { merge: true }));
     });
-    await Promise.all(operations);
-    this.collectionHashes.set(name, desiredHashes);
+    // Remember the new hashes only once the writes actually succeeded.
+    Promise.all(operations).then(() => this.collectionHashes.set(name, desiredHashes), () => this.collectionHashes.delete(name));
+    return operations;
   }
 
   private async externalizeInlineImages<T>(value: T): Promise<T> {

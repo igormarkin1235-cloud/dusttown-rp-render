@@ -17,6 +17,6 @@ test('Blackjack prompt uses the preceding ten messages as context, not as the ta
   assert.match(prompt, /earlier message 2/);
   assert.match(prompt, /earlier message 11/);
   assert.doesNotMatch(prompt, /earlier message 1\b/);
-  assert.match(prompt, /Текущее обращение от @admin: "Блэкджек, что по муту\?"/);
-  assert.match(prompt, /цундере/);
+  assert.match(prompt, /обращается @admin: "Блэкджек, что по муту\?"/);
+  assert.match(prompt, /по-человечески/);
 });

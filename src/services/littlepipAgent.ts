@@ -469,9 +469,8 @@ function generateLocalLittlepipReply(
   _isSenderAdmin = false,
   _userId: string | number = 0
 ): string {
-  // No canned phrasebook any more: when every AI provider is down, say so honestly.
-  const address = username.trim() || 'сталкер';
-  return `📻 *Шшш…* ${address}, ретранслятор ИИ сейчас не отвечает — дай мне минуту и напиши ещё раз.`;
+  // No canned phrasebook: when every AI provider is down, say only that.
+  return '📡 Бот не отвечает, связь потеряна.';
 }
 
 // ==========================================

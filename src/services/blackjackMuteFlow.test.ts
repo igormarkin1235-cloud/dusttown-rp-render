@@ -37,3 +37,13 @@ test('admin can cancel a pending mute', async () => {
   assert.equal(cancel.actionTaken, undefined);
   assert.match(cancel.replyText, /Отбой/);
 });
+
+test('Blackjack remembers new topics with their real names', async () => {
+  const { registerBlackjackTopic, loadBlackjackConfig } = await import('./blackjackConfig');
+  registerBlackjackTopic('987654', undefined);
+  assert.equal(loadBlackjackConfig().topics?.['987654']?.title, 'Топик #987654');
+  registerBlackjackTopic('987654', 'Таверна');
+  const t = loadBlackjackConfig().topics?.['987654'];
+  assert.equal(t?.title, 'Таверна');
+  assert.equal(t?.permission, 'read_write');
+});
