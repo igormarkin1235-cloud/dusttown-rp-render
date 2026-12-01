@@ -2,7 +2,6 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import fs from 'fs';
-import { exec, spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import {
   handleLittlepipUpdate,
@@ -87,6 +86,9 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
+import { rememberPipGroup, getPipGroups, planNukeTargets } from './src/services/pipGroups';
+import { getGeminiApiKeys } from './src/services/geminiClient';
+import { getConfiguredProviders } from './src/services/aiProviders';
 import { reloadLittlepipSettings } from './src/services/littlepipConfig';
 import { reloadLittlepipState } from './src/services/littlepipAgent';
 import { reloadLittlepipMemory } from './src/services/littlepipMemory';
@@ -1046,6 +1048,7 @@ async function handleTelegramUpdate(update: any) {
   const msg = update.message;
   if (!msg) return;
 
+  rememberPipGroup(msg.chat);
   await discoverTelegramTopic(msg);
 
   const isMedia = Boolean(
@@ -1507,6 +1510,37 @@ app.post('/api/bot/start', async (req, res) => {
   }
 });
 
+// One call for the simplified bot panel in the Mini App.
+app.get('/api/bot/overview', (req, res) => {
+  const bj = getBlackjackBotStatus();
+  res.json({
+    littlepip: {
+      online: isBotPolling,
+      username: isBotPolling ? botInfo?.username : null,
+      tokenConfigured: Boolean(getTelegramBotToken()),
+      lastError: lastBotError,
+      logs: botLogs.slice(0, 40)
+    },
+    blackjack: {
+      online: bj.isPolling,
+      username: bj.isPolling ? bj.botInfo?.username : null,
+      tokenConfigured: bj.tokenConfigured,
+      lastError: bj.lastError,
+      logs: (bj.logs || []).slice(0, 40)
+    },
+    ai: {
+      geminiKeys: getGeminiApiKeys().length,
+      providers: getConfiguredProviders().map(p => `${p.name} (${p.model})`)
+    },
+    storage: {
+      provider: firebaseConnected ? 'firebase' : 'local',
+      healthy: firebaseConnected ? firebaseHealthy : false,
+      lastError: firebaseLastError,
+      lastSyncedAt: firebaseLastSyncedAt
+    }
+  });
+});
+
 app.post('/api/bot/stop', (req, res) => {
   stopTelegramPolling();
   addBotLog('info', 'Telegram-бот Littlepip остановлен');
@@ -1628,8 +1662,9 @@ app.get('/api/chat/nuke-alerts', (req, res) => {
   }
 });
 
-// Send Chat Message or Nuclear Strike
-app.post('/api/chat/send', async (req, res) => {
+// Send Chat Message or Nuclear Strike.
+// The Mini App posts to /api/chat/messages and /api/chat/nuke; /api/chat/send stays for old clients.
+async function handleChatSend(req: express.Request, res: express.Response) {
   try {
     const data = getOrInitData();
     const {
@@ -1670,7 +1705,7 @@ app.post('/api/chat/send', async (req, res) => {
       sender.transactions = Array.isArray(sender.transactions) ? sender.transactions : [];
       sender.transactions.unshift({
         id: 'tx_nuke_' + Date.now(),
-        userId: sender.userId,
+        userId: sender.userId || sender.id,
         amount: -NUKE_PRICE,
         type: 'expense_other',
         title: '☢️ Сброс Ядерки (Ядерный Удар)',
@@ -1681,7 +1716,7 @@ app.post('/api/chat/send', async (req, res) => {
       // Set global broadcast alert (visible to EVERYONE on ANY tab for 22 seconds)
       const nukeAlertObj = {
         id: 'nuke_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        senderId: sender.userId,
+        senderId: sender.id,
         senderUsername: sender.username || '@Wanderer',
         senderDisplayName: sender.displayName || 'Житель Пустоши',
         senderAvatarUrl: sender.avatarUrl || '',
@@ -1694,7 +1729,7 @@ app.post('/api/chat/send', async (req, res) => {
 
       // Log server activity
       appendActivityLog(data, {
-        userId: sender.userId,
+        userId: sender.userId || sender.id,
         username: sender.username,
         displayName: sender.displayName,
         userAvatarUrl: sender.avatarUrl,
@@ -1707,7 +1742,7 @@ app.post('/api/chat/send', async (req, res) => {
       // Create glowing radioactive chat message in general feed
       const newNukeMessage = {
         id: 'msg_nuke_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-        senderId: sender.userId,
+        senderId: sender.id,
         senderUsername: sender.username,
         senderDisplayName: sender.displayName,
         senderAvatarUrl: sender.avatarUrl,
@@ -1741,25 +1776,26 @@ app.post('/api/chat/send', async (req, res) => {
       data.lastUpdated = new Date().toISOString();
       saveData(data);
 
-      const targetChat = process.env.TELEGRAM_GROUP_ID || '@DustTownCollective';
-      const appUrl = process.env.APP_URL || 'https://t.me/DustTown_RP_bot/app';
-      let groupDelivered = false;
-      try {
-        const telegramResult = await tgApi('sendMessage', {
-          chat_id: targetChat,
-          text: `☢️ СРОЧНОЕ СООБЩЕНИЕ ОТ ПИПКИ\n\n${sender.displayName} (${sender.username || '@Wanderer'}) запустил Ядерку в Даст Таун.\n\n📡 Передача:\n${trimmedContent}\n\nВоздушная тревога активирована во всех терминалах Пустоши.`,
-          reply_markup: {
-            inline_keyboard: [[{ text: 'Открыть DustTown RP', url: appUrl }]]
-          }
-        });
-        groupDelivered = Boolean(telegramResult?.ok);
-        if (!groupDelivered) {
-          throw new Error(telegramResult?.description || 'Telegram не подтвердил доставку сообщения');
-        }
-        addBotLog('info', `Ядерное сообщение от ${sender.username} отправлено в группу ${targetChat}`);
-      } catch (telegramError: any) {
-        addBotLog('error', `Не удалось отправить ядерное сообщение в группу ${targetChat}: ${telegramError.message}`);
+      // Broadcast to every group/topic where Pipka may write, signed by the sender.
+      const targets = planNukeTargets(getPipGroups(), getLittlepipSettings().topics as any, process.env.TELEGRAM_GROUP_ID);
+      const nukeText = `☢️☢️ ЯДЕРНАЯ ТРЕВОГА ☢️☢️\n\n📡 ${trimmedContent}\n\n— ${sender.username || sender.displayName || '@Wanderer'}`;
+      const appUrl = process.env.APP_URL || (process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL : '');
+      let delivered = 0;
+      for (const target of targets) {
+        try {
+          const result = await tgApi('sendMessage', {
+            chat_id: target.chatId,
+            text: nukeText,
+            ...(target.threadId ? { message_thread_id: target.threadId } : {}),
+            ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть DustTown RP', url: appUrl }]] } } : {})
+          });
+          if (result?.ok) delivered++;
+        } catch (_) {}
       }
+      const groupDelivered = delivered > 0;
+      addBotLog(groupDelivered ? 'info' : 'error', targets.length
+        ? `☢️ Ядерка от ${sender.username}: доставлено ${delivered}/${targets.length}`
+        : `☢️ Ядерка от ${sender.username}: Пипка ещё не видела ни одной группы — напишите что-нибудь в группе, где она есть`);
 
       return res.json({
         success: true,
@@ -1773,7 +1809,7 @@ app.post('/api/chat/send', async (req, res) => {
     // NORMAL MESSAGE OR DIRECT MESSAGE (DM)
     const newMsg = {
       id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-      senderId: sender.userId,
+      senderId: sender.id,
       senderUsername: sender.username || '@Wanderer',
       senderDisplayName: sender.displayName || 'Житель Пустоши',
       senderAvatarUrl: sender.avatarUrl || '',
@@ -1807,6 +1843,12 @@ app.post('/api/chat/send', async (req, res) => {
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
+}
+app.post('/api/chat/send', handleChatSend);
+app.post('/api/chat/messages', handleChatSend);
+app.post('/api/chat/nuke', (req, res) => {
+  req.body = { ...(req.body || {}), isNuke: true };
+  return handleChatSend(req, res);
 });
 
 // Automatic announcement to community group when an event/collab/RP is published
@@ -1977,184 +2019,6 @@ app.get('/api/version', (req, res) => {
   });
 });
 
-// Download prepared project files for Render.com
-app.get('/api/download-render-zip', (req, res) => {
-  const scriptPath = path.join(__dirname, 'scripts', 'make_zip.py');
-  const zipPath = path.join(__dirname, 'dusttown-rp-render.zip');
-
-  exec(`python3 "${scriptPath}"`, { cwd: __dirname }, (err, stdout, stderr) => {
-    if (err || !fs.existsSync(zipPath)) {
-      console.error('Failed to create zip:', err || stderr);
-      return res.status(500).json({ error: 'Failed to generate zip file', details: String(err || stderr) });
-    }
-
-    const stat = fs.statSync(zipPath);
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Length', stat.size);
-    res.setHeader('Content-Disposition', 'attachment; filename="dusttown-rp-render.zip"');
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    const fileStream = fs.createReadStream(zipPath);
-    fileStream.pipe(res);
-  });
-});
-
-app.get('/api/get-zip-base64', (req, res) => {
-  const scriptPath = path.join(__dirname, 'scripts', 'make_zip.py');
-  const zipPath = path.join(__dirname, 'dusttown-rp-render.zip');
-
-  exec(`python3 "${scriptPath}"`, { cwd: __dirname }, (err, stdout, stderr) => {
-    if (err || !fs.existsSync(zipPath)) {
-      console.error('Failed to create zip:', err || stderr);
-      return res.status(500).json({ error: 'Failed to generate zip file', details: String(err || stderr) });
-    }
-
-    try {
-      const buffer = fs.readFileSync(zipPath);
-      res.json({
-        success: true,
-        filename: 'dusttown-rp-render.zip',
-        size: buffer.length,
-        base64: buffer.toString('base64'),
-        updatedAt: fs.statSync(zipPath).mtime.toISOString()
-      });
-    } catch (readErr) {
-      console.error('Error reading zip:', readErr);
-      res.status(500).json({ error: 'Error reading zip file' });
-    }
-  });
-});
-
-// ==========================================
-// INCREMENTAL UPDATE / GITHUB PATCH ENDPOINTS
-// ==========================================
-
-// Check status of changed files since last confirmation
-app.get('/api/updates/status', (req, res) => {
-  const scriptPath = path.join(__dirname, 'scripts', 'patch_manager.py');
-  exec(`python3 "${scriptPath}" status`, { cwd: __dirname }, (err, stdout, stderr) => {
-    if (err) {
-      console.error('Failed to get updates status:', err || stderr);
-      return res.status(500).json({ error: 'Failed to inspect file updates', details: String(err || stderr) });
-    }
-    try {
-      const data = JSON.parse(stdout.trim());
-      res.json(data);
-    } catch (parseErr) {
-      res.status(500).json({ error: 'Invalid json from patch_manager', output: stdout });
-    }
-  });
-});
-
-// Get base64 encoded patch zip containing only updated files
-app.get('/api/updates/get-patch-base64', (req, res) => {
-  const scriptPath = path.join(__dirname, 'scripts', 'patch_manager.py');
-  exec(`python3 "${scriptPath}" make-patch`, { cwd: __dirname, maxBuffer: 1024 * 1024 * 64 }, (err, stdout, stderr) => {
-    if (err) {
-      console.error('Failed to generate patch:', err || stderr);
-      return res.status(500).json({ error: 'Failed to generate patch zip', details: String(err || stderr) });
-    }
-    try {
-      const data = JSON.parse(stdout.trim());
-      res.json(data);
-    } catch (parseErr) {
-      res.status(500).json({ error: 'Invalid json from patch_manager', output: stdout });
-    }
-  });
-});
-
-// Direct stream download of patch zip
-app.get('/api/updates/download-patch', (req, res) => {
-  const scriptPath = path.join(__dirname, 'scripts', 'patch_manager.py');
-  const patchPath = path.join(__dirname, 'dusttown-update-patch.zip');
-
-  exec(`python3 "${scriptPath}" make-patch`, { cwd: __dirname }, (err, stdout, stderr) => {
-    if (err || !fs.existsSync(patchPath)) {
-      console.error('Failed to generate patch:', err || stderr);
-      return res.status(500).send('Failed to generate patch: ' + (stderr || err?.message));
-    }
-    const stat = fs.statSync(patchPath);
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Length', stat.size);
-    res.setHeader('Content-Disposition', 'attachment; filename="dusttown-update-patch.zip"');
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    const fileStream = fs.createReadStream(patchPath);
-    fileStream.pipe(res);
-  });
-});
-
-// Confirm sync: resets checkpoint to current moment so button resets waiting for next changes
-app.post('/api/updates/confirm-sync', (req, res) => {
-  const scriptPath = path.join(__dirname, 'scripts', 'patch_manager.py');
-  exec(`python3 "${scriptPath}" confirm`, { cwd: __dirname }, (err, stdout, stderr) => {
-    if (err) {
-      console.error('Failed to confirm patch sync:', err || stderr);
-      return res.status(500).json({ error: 'Failed to confirm sync checkpoint' });
-    }
-    try {
-      const data = JSON.parse(stdout.trim());
-      res.json(data);
-    } catch (e) {
-      res.json({ success: true, message: 'Синхронизация подтверждена' });
-    }
-  });
-});
-
-// Reset checkpoint
-app.post('/api/updates/reset', (req, res) => {
-  const scriptPath = path.join(__dirname, 'scripts', 'patch_manager.py');
-  exec(`python3 "${scriptPath}" reset`, { cwd: __dirname }, (err, stdout, stderr) => {
-    if (err) return res.status(500).json({ error: 'Failed to reset' });
-    res.json({ success: true });
-  });
-});
-
-// Direct GitHub Push Migration
-app.post('/api/git/push', (req, res) => {
-  const { token, commitMessage } = req.body;
-  const ghToken = token || process.env.GITHUB_TOKEN;
-  if (!ghToken) {
-    return res.status(400).json({
-      success: false,
-      error: 'Укажите GitHub Personal Access Token для авторизации пуша.'
-    });
-  }
-
-  const scriptPath = path.join(__dirname, 'scripts', 'github_sync.py');
-  const msg = commitMessage || 'feat: sync latest changes and Blackjack AI agent';
-
-  const pythonProc = spawn('python3', [scriptPath, ghToken.trim(), msg], {
-    cwd: __dirname
-  });
-
-  let stdoutData = '';
-  let stderrData = '';
-
-  pythonProc.stdout.on('data', chunk => {
-    stdoutData += chunk.toString();
-  });
-
-  pythonProc.stderr.on('data', chunk => {
-    stderrData += chunk.toString();
-  });
-
-  pythonProc.on('close', code => {
-    try {
-      const jsonStart = stdoutData.indexOf('{');
-      const jsonEnd = stdoutData.lastIndexOf('}');
-      if (jsonStart !== -1 && jsonEnd !== -1 && jsonEnd > jsonStart) {
-        const jsonStr = stdoutData.slice(jsonStart, jsonEnd + 1);
-        const parsed = JSON.parse(jsonStr);
-        return res.json(parsed);
-      }
-      throw new Error('No JSON output from sync process');
-    } catch {
-      res.status(500).json({
-        success: false,
-        error: stderrData || stdoutData || 'Не удалось выполнить синхронизацию с GitHub'
-      });
-    }
-  });
-});
 
 // ==========================================
 // BLACKJACK ADMIN AI AGENT ENDPOINTS

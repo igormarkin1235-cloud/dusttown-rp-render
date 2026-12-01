@@ -112,7 +112,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         return;
       }
       try {
-        const fresh = await fetchChatMessages(mode === 'private' ? selectedRecipient?.id : undefined);
+        const fresh = await fetchChatMessages(mode === 'private' ? selectedRecipient?.id : undefined, currentUser.id);
         if (isMounted) {
           if (isVoiceChatEnabled && fresh.length > 0) {
             const lastMsg = fresh[fresh.length - 1];
@@ -172,7 +172,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         });
       }
       setDraft('');
-      setMessages(await fetchChatMessages(mode === 'private' ? selectedRecipient?.id : undefined));
+      setMessages(await fetchChatMessages(mode === 'private' ? selectedRecipient?.id : undefined, currentUser.id));
     } catch (sendError: any) {
       setError(sendError.message || 'Не удалось отправить сообщение');
     } finally {
@@ -421,8 +421,51 @@ export const ChatView: React.FC<ChatViewProps> = ({
   );
 };
 
+/** Two red lights running around the message card (measured so they hug its edges). */
+const NukeOrbitLights: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const update = () => setSize({ w: el.offsetWidth, h: el.offsetHeight });
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const pad = 10;
+  const w = size.w + pad * 2;
+  const h = size.h + pad * 2;
+  const r = 22;
+  const path = `M ${r},${pad / 2} H ${w - r} A ${r - pad / 2},${r - pad / 2} 0 0 1 ${w - pad / 2},${r} V ${h - r} A ${r - pad / 2},${r - pad / 2} 0 0 1 ${w - r},${h - pad / 2} H ${r} A ${r - pad / 2},${r - pad / 2} 0 0 1 ${pad / 2},${h - r} V ${r} A ${r - pad / 2},${r - pad / 2} 0 0 1 ${r},${pad / 2} Z`;
+  return (
+    <div className="relative">
+      <div ref={boxRef}>{children}</div>
+      {size.w > 0 && (
+        <svg className="pointer-events-none absolute" style={{ left: -pad, top: -pad }} width={w} height={h} aria-hidden="true">
+          <defs>
+            <filter id="nukeGlow" x="-200%" y="-200%" width="500%" height="500%">
+              <feGaussianBlur stdDeviation="4" result="blur" />
+              <feMerge><feMergeNode in="blur" /><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+            </filter>
+          </defs>
+          <path d={path} fill="none" stroke="rgba(239,68,68,.25)" strokeWidth="1.5" strokeDasharray="4 6" />
+          {[0, 1].map(i => (
+            <circle key={i} r="7" fill="#ff2a2a" filter="url(#nukeGlow)">
+              <animateMotion dur="2.6s" repeatCount="indefinite" path={path} begin={`${-i * 1.3}s`} />
+              <animate attributeName="opacity" values="1;.55;1" dur="0.5s" repeatCount="indefinite" />
+            </circle>
+          ))}
+        </svg>
+      )}
+    </div>
+  );
+};
+
 export const NukeBroadcastOverlay: React.FC = () => {
   const [alerts, setAlerts] = useState<NukeBroadcastAlert[]>([]);
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const seenAlertIdsRef = useRef(new Set<string>());
 
   useEffect(() => {
@@ -430,15 +473,7 @@ export const NukeBroadcastOverlay: React.FC = () => {
     const pollAlerts = async () => {
       try {
         const fresh = await fetchNukeAlerts();
-        if (isMounted) {
-          for (const alert of fresh) {
-            if (!seenAlertIdsRef.current.has(alert.id)) {
-              seenAlertIdsRef.current.add(alert.id);
-              playNukeSiren();
-            }
-          }
-          setAlerts(fresh);
-        }
+        if (isMounted) setAlerts(fresh);
       } catch {
         if (isMounted) setAlerts([]);
       }
@@ -451,24 +486,42 @@ export const NukeBroadcastOverlay: React.FC = () => {
     };
   }, []);
 
-  if (!alerts.length) return null;
+  const visible = alerts.filter(a => !dismissed.has(a.id));
+
+  // Siren: start on a new alert and repeat while it is on screen.
+  useEffect(() => {
+    if (!visible.length) return;
+    for (const alert of visible) {
+      if (!seenAlertIdsRef.current.has(alert.id)) {
+        seenAlertIdsRef.current.add(alert.id);
+        try { (window as any).Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('warning'); } catch {}
+      }
+    }
+    playNukeSiren();
+    const t = window.setInterval(playNukeSiren, 3300);
+    return () => window.clearInterval(t);
+  }, [visible.map(a => a.id).join(',')]);
+
+  if (!visible.length) return null;
+  const alert = visible[0];
   return (
-    <>
-      <div className="nuke-screen-frame" aria-hidden="true">
-        <span className="nuke-orbit-light nuke-orbit-top" />
-        <span className="nuke-orbit-light nuke-orbit-right" />
-        <span className="nuke-orbit-light nuke-orbit-bottom" />
-        <span className="nuke-orbit-light nuke-orbit-left" />
-      </div>
-      <div className="pointer-events-none fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 p-4" aria-live="assertive">
-        {alerts.map(alert => (
-          <div key={alert.id} className="chat-nuke-overlay w-full max-w-2xl border border-emerald-200/80 px-5 py-5 text-center shadow-[0_0_60px_rgba(16,185,129,.55)] sm:px-10 sm:py-8">
-            <p className="mb-2 flex items-center justify-center gap-2 text-xs font-black uppercase text-emerald-200"><ShieldAlert className="h-4 w-4" /> Глобальный сигнал Пустоши</p>
-            <p className="chat-nuke-title break-words text-2xl font-black sm:text-4xl">{alert.message}</p>
-            <p className="mt-3 text-xs text-emerald-100/80">{alert.senderDisplayName} · {new Date(alert.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+    <div className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/80 p-5 backdrop-blur-sm" role="alertdialog" aria-live="assertive">
+      <div className="pointer-events-none absolute inset-0 animate-pulse bg-red-900/20" />
+      <div className="relative w-full max-w-lg">
+        <p className="mb-4 text-center text-sm font-black uppercase tracking-[0.25em] text-red-400">☢️ Ядерная тревога ☢️</p>
+        <NukeOrbitLights>
+          <div className="rounded-3xl border-2 border-red-500/70 bg-zinc-950 px-6 py-7 text-center shadow-[0_0_60px_rgba(239,68,68,.45)]">
+            <p className="break-words text-xl font-black leading-snug text-white sm:text-3xl">{alert.message}</p>
+            <p className="mt-4 text-sm font-bold text-red-300">— {alert.senderUsername || alert.senderDisplayName}</p>
           </div>
-        ))}
+        </NukeOrbitLights>
+        <button
+          onClick={() => setDismissed(prev => new Set(prev).add(alert.id))}
+          className="mx-auto mt-6 block rounded-xl border border-red-500/60 px-5 py-2.5 text-xs font-bold uppercase text-red-200 hover:bg-red-500/10"
+        >
+          В бункер (закрыть)
+        </button>
       </div>
-    </>
+    </div>
   );
 };

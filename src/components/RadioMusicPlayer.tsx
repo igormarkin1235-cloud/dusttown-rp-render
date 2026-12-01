@@ -78,7 +78,8 @@ export const RadioMusicPlayer: React.FC<RadioMusicPlayerProps> = ({ username = '
   const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true); // Autoplay on app start
   const [isMuted, setIsMuted] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(true); // Retractable on the left
+  // Retractable on the left; collapsed by default on phones so it does not cover the page.
+  const [isExpanded, setIsExpanded] = useState(() => typeof window === 'undefined' || window.innerWidth >= 768);
   const [showPlaylist, setShowPlaylist] = useState(false);
   const [showVideo, setShowVideo] = useState(true);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);

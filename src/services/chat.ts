@@ -16,9 +16,10 @@ async function readJson<T>(response: Response): Promise<T> {
   return payload as T;
 }
 
-export async function fetchChatMessages(recipientId?: string): Promise<ChatMessage[]> {
+export async function fetchChatMessages(recipientId?: string, userId?: string): Promise<ChatMessage[]> {
   const params = new URLSearchParams();
   if (recipientId) params.set('recipientId', recipientId);
+  if (userId) params.set('userId', userId);
   const response = await fetch(`/api/chat/messages?${params}`, {
     cache: 'no-store',
     headers: telegramAuthHeaders()

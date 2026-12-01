@@ -16,6 +16,7 @@ export const BOT_STATE_FILES = [
   '.littlepip_state.json',
   '.littlepip_memory.json',
   '.littlepip_reputation.json',
+  '.littlepip_groups.json',
   '.blackjack_config.json',
   '.blackjack_memory.json',
   '.blackjack_moderation.json',

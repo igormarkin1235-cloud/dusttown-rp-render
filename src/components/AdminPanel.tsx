@@ -17,7 +17,7 @@ import { AdminAwardsManager } from './AdminAwardsManager';
 import { AdminCasesManager } from './AdminCasesManager';
 import { AdminAchievementsManager } from './AdminAchievementsManager';
 import { AdminFactionsManager } from './AdminFactionsManager';
-import { AdminBlackjackPanel } from './AdminBlackjackPanel';
+import { BotControlPanel } from './BotControlPanel';
 import { Shield, Calendar, Users, Award as AwardIcon, Package, Lock, Trophy, Flag, ShieldAlert } from 'lucide-react';
 
 interface AdminPanelProps {
@@ -109,124 +109,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   }
 
+  const isOwnerUser = currentUser.username.toLowerCase() === '@mrwhitepio';
+  const tabs: Array<{ id: typeof activeTab; label: string; icon: typeof Shield; ownerOnly?: boolean }> = [
+    { id: 'events', label: 'Ивенты и РП', icon: Calendar },
+    { id: 'blackjack', label: 'Боты', icon: ShieldAlert },
+    { id: 'users', label: 'Балансы', icon: Users },
+    { id: 'awards', label: 'Награды', icon: AwardIcon },
+    { id: 'cases', label: 'Кейсы', icon: Package },
+    { id: 'achievements', label: `Достижения (${achievements.length})`, icon: Trophy },
+    { id: 'factions', label: `Фракции (${factions.length})`, icon: Flag },
+    { id: 'admins', label: 'Админы', icon: Shield, ownerOnly: true }
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Admin Panel Header */}
-      <div className="p-5 rounded-3xl bg-gradient-to-r from-amber-950/40 via-zinc-900 to-zinc-950 border border-amber-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Shield className="w-5 h-5 text-amber-400" />
-            <h2 className="text-xl font-bold font-heading text-amber-400 uppercase tracking-wide">
-              Центр управления Даст Таун Колектив
-            </h2>
-          </div>
-          <p className="mt-1 text-xs text-zinc-300">
-            Вы авторизованы как <strong className="text-amber-300 font-mono-pip">{currentUser.username}</strong>
-            {currentUser.username.toLowerCase() === '@mrwhitepio' && ' (Главный Создатель)'}.
-          </p>
-        </div>
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <Shield className="h-5 w-5 shrink-0 text-amber-400" />
+        <h2 className="text-base font-bold font-heading uppercase tracking-wide text-amber-400">Админка</h2>
+        <span className="ml-auto truncate text-[11px] text-zinc-500">{currentUser.username}{isOwnerUser ? ' · создатель' : ''}</span>
       </div>
 
-      {/* Tabs Switcher */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-        <button
-          onClick={() => setActiveTab('events')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-heading font-bold whitespace-nowrap transition ${
-            activeTab === 'events'
-              ? 'bg-amber-500 text-black shadow'
-              : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
-          }`}
-        >
-          <Calendar className="w-3.5 h-3.5" />
-          <span>События и РП</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('blackjack')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-heading font-bold whitespace-nowrap transition ${
-            activeTab === 'blackjack'
-              ? 'bg-red-600 text-white shadow-lg shadow-red-950/60'
-              : 'bg-zinc-900 text-red-400 hover:text-red-300 border border-red-900/50'
-          }`}
-        >
-          <ShieldAlert className="w-3.5 h-3.5" />
-          <span>ИИ-Боты: Блэкджек & Пипка</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('factions')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-heading font-bold whitespace-nowrap transition ${
-            activeTab === 'factions'
-              ? 'bg-amber-500 text-black shadow'
-              : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
-          }`}
-        >
-          <Shield className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Фракции ({factions.length})</span>
-        </button>
-
-        {/* Admins manager is strictly visible to the Owner (@MrWhitePio) */}
-        {currentUser.username.toLowerCase() === '@mrwhitepio' && (
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {tabs.filter(t => !t.ownerOnly || isOwnerUser).map(({ id, label, icon: Icon }) => (
           <button
-            onClick={() => setActiveTab('admins')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-heading font-bold whitespace-nowrap transition ${
-              activeTab === 'admins'
-                ? 'badge-owner-shimmer text-black shadow'
-                : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
+            key={id}
+            onClick={() => setActiveTab(id)}
+            className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
+              activeTab === id ? 'bg-amber-500 text-black' : 'border border-zinc-800 bg-zinc-900 text-zinc-300 hover:text-white'
             }`}
           >
-            <Shield className="w-3.5 h-3.5" />
-            <span>Назначение Админов (Создатель)</span>
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="truncate">{label}</span>
           </button>
-        )}
-
-        <button
-          onClick={() => setActiveTab('users')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-heading font-bold whitespace-nowrap transition ${
-            activeTab === 'users'
-              ? 'bg-amber-500 text-black shadow'
-              : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
-          }`}
-        >
-          <Users className="w-3.5 h-3.5" />
-          <span>Балансы сталкеров</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('awards')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-heading font-bold whitespace-nowrap transition ${
-            activeTab === 'awards'
-              ? 'bg-amber-500 text-black shadow'
-              : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
-          }`}
-        >
-          <AwardIcon className="w-3.5 h-3.5" />
-          <span>Заслуги и Ордена</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('cases')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-heading font-bold whitespace-nowrap transition ${
-            activeTab === 'cases'
-              ? 'bg-amber-500 text-black shadow'
-              : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
-          }`}
-        >
-          <Package className="w-3.5 h-3.5" />
-          <span>Кейсы и Лут</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('achievements')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-heading font-bold whitespace-nowrap transition ${
-            activeTab === 'achievements'
-              ? 'bg-amber-500 text-black shadow'
-              : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
-          }`}
-        >
-          <Trophy className="w-3.5 h-3.5" />
-          <span>Достижения ({achievements.length})</span>
-        </button>
+        ))}
       </div>
 
       {/* Tab Panels */}
@@ -243,7 +158,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       )}
 
       {activeTab === 'blackjack' && (
-        <AdminBlackjackPanel currentUserAdminTag={currentUser.username} />
+        <BotControlPanel onOpenMiniApp={() => setActiveTab('events')} />
       )}
 
       {activeTab === 'factions' && (

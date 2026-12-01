@@ -44,7 +44,9 @@ export const NavigationDock: React.FC<NavigationDockProps> = ({
   soundEnabled = true,
   onToggleSound
 }) => {
-  const [isExpanded, setIsExpanded] = useState(true);
+  // Phones: start collapsed so the dock does not cover the page; desktop keeps it open.
+  const isNarrow = () => typeof window !== 'undefined' && window.innerWidth < 768;
+  const [isExpanded, setIsExpanded] = useState(() => !isNarrow());
 
   const tabs: Array<{
     id: TabType;
@@ -188,7 +190,10 @@ export const NavigationDock: React.FC<NavigationDockProps> = ({
             return (
               <button
                 key={tab.id}
-                onClick={() => onTabChange(tab.id)}
+                onClick={() => {
+                  onTabChange(tab.id);
+                  if (isNarrow()) setIsExpanded(false);
+                }}
                 className={`relative flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-heading font-black transition-all duration-200 text-left ${
                   isActive
                     ? tab.id === 'planned_rp'

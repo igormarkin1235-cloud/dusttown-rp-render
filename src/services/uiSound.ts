@@ -58,10 +58,12 @@ export function installGlobalButtonSounds(): () => void {
   };
 }
 
+/** Air-raid siren for the "Ядерка". Plays even when button sounds are off. */
 export function playNukeSiren() {
-  if (!soundEnabled || !audioContext || audioContext.state !== 'running') return;
+  const context = getAudioContext();
+  if (!context) return;
+  if (context.state === 'suspended') void context.resume().catch(() => undefined);
 
-  const context = audioContext;
   const now = context.currentTime;
   const oscillator = context.createOscillator();
   const filter = context.createBiquadFilter();
@@ -76,8 +78,8 @@ export function playNukeSiren() {
   filter.type = 'lowpass';
   filter.frequency.setValueAtTime(1250, now);
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(0.045, now + 0.12);
-  gain.gain.setValueAtTime(0.045, now + 2.9);
+  gain.gain.linearRampToValueAtTime(0.14, now + 0.12);
+  gain.gain.setValueAtTime(0.14, now + 2.9);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
 
   oscillator.connect(filter);
