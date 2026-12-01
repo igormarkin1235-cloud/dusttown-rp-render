@@ -85,6 +85,7 @@ import {
 } from './src/services/projectHorizonsWiki';
 import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth';
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
+import { startBotWithRetry } from './src/services/botBoot';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3367,17 +3368,11 @@ async function startServer() {
       console.log('🚀 Running in production/Render environment: starting Telegram Polling workers for BOTH bots...');
       const pipToken = getTelegramBotToken();
       if (pipToken) {
-        startTelegramPolling().catch(err => {
-          console.error('Failed to start Littlepip polling on boot:', err.message);
-        });
+        void startBotWithRetry('Littlepip', () => startTelegramPolling());
       } else {
         console.warn('⚠️ TELEGRAM_BOT_TOKEN not provided, Littlepip bot will wait for token.');
       }
-      startBlackjackPolling({ resolveUserId: resolveTelegramUserId }).then(result => {
-        if (!result?.success) serverLog('Blackjack', 'error', `Polling not started: ${(result as any)?.error || 'unknown error'}`);
-      }).catch(err => {
-        console.error('Failed to start Blackjack polling on boot:', err.message);
-      });
+      void startBotWithRetry('Blackjack', () => startBlackjackPolling({ resolveUserId: resolveTelegramUserId }));
     } else {
       console.log('ℹ️ Running in preview: Telegram Bot Polling idle (Can be toggled via Admin Panel)');
     }
