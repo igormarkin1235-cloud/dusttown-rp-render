@@ -38,7 +38,7 @@ test('recognizes a casual direct address and Telegram commands addressed to the 
   assert.equal(parseLittlepipCommand('/support@DustTown_RP_bot'), 'support');
 });
 
-test('generates a local reply without either Gemini API key', async () => {
+test('without any AI key Littlepip says the AI is unavailable instead of canned phrases', async () => {
   const geminiKey = process.env.GEMINI_API_KEY;
   const googleKey = process.env.GOOGLE_API_KEY;
   delete process.env.GEMINI_API_KEY;
@@ -47,27 +47,8 @@ test('generates a local reply without either Gemini API key', async () => {
   try {
     const reply = await generateLittlepipText('Пипка, привет!', '@tester', 'chat');
 
-    assert.match(reply, /Привет, @tester/);
-    assert.match(reply, /на связи/);
-  } finally {
-    if (geminiKey === undefined) delete process.env.GEMINI_API_KEY;
-    else process.env.GEMINI_API_KEY = geminiKey;
-    if (googleKey === undefined) delete process.env.GOOGLE_API_KEY;
-    else process.env.GOOGLE_API_KEY = googleKey;
-  }
-});
-
-test('provides embedded technical support without an API key', async () => {
-  const geminiKey = process.env.GEMINI_API_KEY;
-  const googleKey = process.env.GOOGLE_API_KEY;
-  delete process.env.GEMINI_API_KEY;
-  delete process.env.GOOGLE_API_KEY;
-
-  try {
-    const reply = await generateLittlepipText('Пипка, бот не работает, вот ошибка', '@tester', 'support');
-
-    assert.match(reply, /не вижу журналы/);
-    assert.match(reply, /точный текст ошибки/);
+    assert.match(reply, /@tester/);
+    assert.match(reply, /ИИ сейчас не отвечает/);
   } finally {
     if (geminiKey === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = geminiKey;
@@ -170,22 +151,6 @@ test('generates a spontaneous random joke based on recent chat context', async (
   const joke = await generateRandomJoke('test-random-chat-123', undefined);
   assert.ok(joke.length > 10);
   assert.match(joke, /MEME/);
-});
-
-test('handles playful flirting and witty teasing gracefully', async () => {
-  const { generateLittlepipText } = await import('./littlepipAgent');
-  const deleteKey = process.env.GEMINI_API_KEY;
-  const deleteGoogleKey = process.env.GOOGLE_API_KEY;
-  delete process.env.GEMINI_API_KEY;
-  delete process.env.GOOGLE_API_KEY;
-
-  try {
-    const reply = await generateLittlepipText('Пипка, ты такая красивая и милая кобылка!', '@stalker', 'chat');
-    assert.match(reply, /Pip-Buck|Макинтош|рогом|сидр|милашка|кобылка/i);
-  } finally {
-    if (deleteKey) process.env.GEMINI_API_KEY = deleteKey;
-    if (deleteGoogleKey) process.env.GOOGLE_API_KEY = deleteGoogleKey;
-  }
 });
 
 test('restricts meme photo attachments to explicit user requests', async () => {

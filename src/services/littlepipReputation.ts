@@ -54,6 +54,11 @@ function saveReputationStore(store: Record<string, PlayerReputationRecord>): voi
 
 let reputationStore: Record<string, PlayerReputationRecord> = loadReputationStore();
 
+/** Re-read the state file (after it was restored from Firebase on boot). */
+export function reloadLittlepipReputation(): void {
+  reputationStore = loadReputationStore();
+}
+
 function getPlayerKey(userId: string | number, username?: string): string {
   if (userId) return String(userId);
   if (username) return username.replace(/^@/, '').toLowerCase();

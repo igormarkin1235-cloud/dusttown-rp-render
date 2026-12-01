@@ -87,6 +87,11 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
+import { reloadLittlepipSettings } from './src/services/littlepipConfig';
+import { reloadLittlepipState } from './src/services/littlepipAgent';
+import { reloadLittlepipMemory } from './src/services/littlepipMemory';
+import { reloadLittlepipReputation } from './src/services/littlepipReputation';
+import { reloadBlackjackMemory } from './src/services/blackjackMemory';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -113,7 +118,9 @@ function requireTelegramAdmin(req: express.Request, res: express.Response, next:
     .split(',')
     .map(id => id.trim())
     .filter(Boolean);
-  const isAllowedById = configuredIds.includes(String(user.id));
+  // The project owner always has access (initData is signed by Telegram, so the username is trustworthy).
+  const isOwner = (user.username || '').toLowerCase() === 'mrwhitepio';
+  const isAllowedById = isOwner || configuredIds.includes(String(user.id));
   const isAllowedByUsername = isAuthorizedBlackjackAdmin(user.username || user.id);
   if (!isAllowedById && !isAllowedByUsername) {
     return res.status(403).json({ error: 'Недостаточно прав для управления ботами' });
@@ -607,7 +614,14 @@ async function initializeFirebasePersistence() {
     const botFiles = firebaseCloudStore.botFilesCollection();
     if (botFiles) {
       botStateSync = new BotStateSync(botFiles as any);
-      await botStateSync.restore();
+      if (await botStateSync.restore()) {
+        // These modules cached their files at import time; re-read the restored versions.
+        reloadLittlepipSettings();
+        reloadLittlepipState();
+        reloadLittlepipMemory();
+        reloadLittlepipReputation();
+        reloadBlackjackMemory();
+      }
       botStateSync.start();
     }
 

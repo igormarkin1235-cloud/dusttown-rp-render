@@ -129,6 +129,11 @@ function saveState(state: LittlepipState): void {
 
 let agentState: LittlepipState = loadState();
 
+/** Re-read the state file (after it was restored from Firebase on boot). */
+export function reloadLittlepipState(): void {
+  agentState = loadState();
+}
+
 export interface LittlepipConversationMessage {
   username: string;
   text: string;
@@ -457,75 +462,16 @@ export async function generateLittlepipText(
 
 // Автономный режим с учетом репутации и живых фраз
 function generateLocalLittlepipReply(
-  text: string,
+  _text: string,
   username: string,
-  mode: AgentMode,
-  conversationHistory: LittlepipConversationMessage[],
-  isSenderAdmin = false,
-  userId: string | number = 0
+  _mode: AgentMode,
+  _conversationHistory: LittlepipConversationMessage[],
+  _isSenderAdmin = false,
+  _userId: string | number = 0
 ): string {
-  const cleanText = text.trim();
-  const lowerText = cleanText.toLocaleLowerCase('ru');
+  // No canned phrasebook any more: when every AI provider is down, say so honestly.
   const address = username.trim() || 'сталкер';
-  const rep = getPlayerReputation(userId, username);
-
-  if (mode === 'support') {
-    if (/(ошибк|не работает|сломал|упал|падает|баг|лог)/iu.test(lowerText)) {
-      return `Давай разберёмся, ${address}. Я могу подсказать по архитектуре проекта, но не вижу журналы сервера. Пришли точный текст ошибки и что ты делал перед ней, ${address}.`;
-    }
-    if (/(ядер|nuke|сирен)/iu.test(lowerText)) {
-      return `Ядерный удар запускается за 100 ℰQ в ChatInterface.tsx и триггерит сирену в NuclearAlertOverlay.tsx. Если не списывается валюта — проверяй server.ts!`;
-    }
-    return `Я знаю структуру проекта: сервер — server.ts, состояние Mini App — src/services/storage.ts, типы — src/types.ts. Опиши задачу или пришли ошибку, ${address}.`;
-  }
-
-  // Если игрок обидчик и в черном списке
-  if (rep.score <= -30) {
-    if (/(прости|извини|не дуйся|мир)/iu.test(lowerText)) {
-      return `Ладно, ${address}, проехали... Но если ещё раз наедешь — я тебе лично клемму в Пип-Баке замкну. Мир, пока что!`;
-    }
-    return `Слушай, ${address}, у меня ещё с прошлого раза осадочек остался. Чего тебе надо? Только давай без твоих фокусов.`;
-  }
-
-  // Приветствия
-  if (/(привет|здравствуй|доброе утро|добрый вечер|хэй|хей)/iu.test(lowerText)) {
-    if (isSenderAdmin) {
-      return `О, ${address}, админ лично в эфире — сейчас даже баги начнут вести себя прилично. Привет, я на связи!`;
-    }
-    if (rep.score >= 40) {
-      return `Хэээй, ${address}, мой любимый сталкер! Рада слышать твой голос на волне. Как вылазка?`;
-    }
-    return `Привет, ${address}! Я на связи и внимательно слушаю. Что у тебя сегодня на уме?`;
-  }
-
-  // Поддержка, если плохо
-  if (/(грустно|плохо|устал|устала|тяжело|депрессия|одиноко|больно)/iu.test(lowerText)) {
-    return `Эй, ${address}, брось хандрить. Пустошь и так серая и злая штука, чтобы ещё и самому себя грызть. Я сама через Арбу и потерю друзей прошла — знаю, каково это. Если надо выговориться — я рядом, копыто подам всегда.`;
-  }
-
-  // Анекдоты и мемы
-  if (/(анекдот|байк|шутк|рассмеши|прикол)/iu.test(lowerText)) {
-    return `Держи свежую байку:\n\n${getRandomAnecdote()}`;
-  }
-
-  if (/(спасибо|благодарю|спс)/iu.test(lowerText)) {
-    return `Всегда пожалуйста, ${address}! Сталкеры Стойла 2 своих в беде не бросают.`;
-  }
-
-  // Комплименты и лёгкий флирт
-  if (/(красив|мил|кобыл|люблю|нравишься|симпатичн|прелесть)/iu.test(lowerText)) {
-    return `Ой, ${address}... *[смущённо прижимает ушки и постукивает копытцем]* Ну ты и скажешь тоже! В Пустошах от таких слов даже мой Pip-Buck начинает ярче светиться. Комплимент засчитан, милашка!`;
-  }
-
-  // Живые атмосферные реплики
-  const ambientReplies = [
-    `Слушаю тебя, ${address}. Мысль интересная, хотя у нас в Стойле за такие фокусы Смотрительница отправила бы чистить фильтры на неделю!`,
-    `Хм, звучит как план... ну или как отличный способ нажить себе приключений на весь круп вместе с Каламити.`,
-    `*[Поправляет провод Пип-Бака]* Радиосигнал чистый, продолжай, ${address}, я во все уши слушаю!`,
-    `Эй, ${address}, ты это серьёзно или просто проверяешь, насколько у меня крепкие нервы после перестрелок?`
-  ];
-
-  return ambientReplies[Math.floor(Math.random() * ambientReplies.length)];
+  return `📻 *Шшш…* ${address}, ретранслятор ИИ сейчас не отвечает — дай мне минуту и напиши ещё раз.`;
 }
 
 // ==========================================

@@ -82,6 +82,11 @@ function saveMemoryStore(store: BlackjackMemoryStore): void {
 
 let memoryStore: BlackjackMemoryStore = loadMemoryStore();
 
+/** Re-read the state file (after it was restored from Firebase on boot). */
+export function reloadBlackjackMemory(): void {
+  memoryStore = loadMemoryStore();
+}
+
 export function getBlackjackMemory(): BlackjackMemoryStore {
   return {
     ...memoryStore,

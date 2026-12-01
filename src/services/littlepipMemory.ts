@@ -103,6 +103,11 @@ function saveMemoryStore(store: LittlepipMemoryStore): void {
 
 let memoryStore: LittlepipMemoryStore = loadMemoryStore();
 
+/** Re-read the state file (after it was restored from Firebase on boot). */
+export function reloadLittlepipMemory(): void {
+  memoryStore = loadMemoryStore();
+}
+
 /**
  * Получить всю базу памяти
  */

@@ -155,6 +155,11 @@ function saveSettings(settings: LittlepipSettings): void {
 
 let activeSettings: LittlepipSettings = loadSettings();
 
+/** Re-read the state file (after it was restored from Firebase on boot). */
+export function reloadLittlepipSettings(): void {
+  activeSettings = loadSettings();
+}
+
 export function getLittlepipSettings(): LittlepipSettings {
   return { ...activeSettings };
 }
@@ -296,7 +301,8 @@ export function registerDiscoveredTopic(
     const newTopic: TelegramTopicConfig = {
       threadId: key,
       title: title || `Топик #${key}`,
-      permission: 'read_only',
+      // Pipka answers in new topics when she is addressed; switch to read-only in the panel if needed.
+      permission: 'read_write',
       enabled: true,
       notes: 'Обнаружен в группе'
     };
