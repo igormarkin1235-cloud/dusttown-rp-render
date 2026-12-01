@@ -1083,9 +1083,20 @@ async function handleTelegramUpdate(update: any) {
   const adminCheck = isGroup ? await isTelegramGroupAdmin(chatId, user.id, user.username) : { isAdmin: false, isOwner: false };
 
   // 1. Littlepip AI Agent processing (commands /pip_start, /support, /pip_bind, /stop, /pip_status, and dialogue)
+  // Telegram shows "typing…" for ~5s only; keep it alive while Littlepip is thinking
+  // when she is actually addressed, so a slower answer does not look like silence.
+  let typingTimer: ReturnType<typeof setInterval> | undefined;
   try {
-    // Send typing action so Telegram shows that Littlepip is typing
-    if (!isMedia) tgApi('sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+    const sendTyping = () => tgApi('sendChatAction', {
+      chat_id: chatId,
+      action: 'typing',
+      ...(msg.message_thread_id ? { message_thread_id: msg.message_thread_id } : {})
+    }).catch(() => {});
+    if (!isMedia) {
+      sendTyping();
+      const addressed = !isGroup || hasPipMention(text) || Boolean(msg.reply_to_message?.from?.is_bot);
+      if (addressed) typingTimer = setInterval(sendTyping, 4500);
+    }
 
     const littlepipResult = await handleLittlepipUpdate(
       {
@@ -1110,12 +1121,16 @@ async function handleTelegramUpdate(update: any) {
       }
     );
 
+    if (typingTimer) clearInterval(typingTimer);
+    typingTimer = undefined;
     if (littlepipResult.handled) {
       addBotLog('info', `[Литлпип ИИ]: ответ в чат ${chatId} (${littlepipResult.mode || 'диалог'})`);
       return;
     }
     if (isMedia) return;
   } catch (pipErr: any) {
+    if (typingTimer) clearInterval(typingTimer);
+    typingTimer = undefined;
     console.error('[Littlepip Error]:', pipErr);
     if (hasPipMention(text) || msg.reply_to_message?.from?.is_bot) {
       await tgApi('sendMessage', {
@@ -3363,6 +3378,7 @@ async function startServer() {
   app.listen(PORT, () => {
     console.log(`DustTown RP Server running on http://localhost:${PORT}`);
     logEnvironmentSummary();
+    startRenderKeepAlive();
     const isRenderOrProd = process.env.RENDER === 'true' || process.env.NODE_ENV === 'production' || process.env.AUTOSTART_BOTS === 'true';
     if (isRenderOrProd) {
       console.log('🚀 Running in production/Render environment: starting Telegram Polling workers for BOTH bots...');
@@ -3377,6 +3393,30 @@ async function startServer() {
       console.log('ℹ️ Running in preview: Telegram Bot Polling idle (Can be toggled via Admin Panel)');
     }
   });
+}
+
+/**
+ * Render free web services sleep after ~15 minutes without inbound HTTP traffic, and a
+ * sleeping container also stops Telegram long-polling, so the bots go silent until
+ * someone opens the Mini App. Pinging our own public URL counts as inbound traffic.
+ */
+function startRenderKeepAlive() {
+  const baseUrl = (process.env.KEEPALIVE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
+  if (!baseUrl || process.env.DISABLE_KEEPALIVE === 'true') {
+    console.log('ℹ️ Keep-alive disabled (no RENDER_EXTERNAL_URL / KEEPALIVE_URL).');
+    return;
+  }
+  const intervalMs = 10 * 60 * 1000;
+  const ping = async () => {
+    try {
+      const res = await fetch(`${baseUrl}/api/version`, { signal: AbortSignal.timeout(15000) });
+      if (!res.ok) serverLog('KeepAlive', 'warn', `Ping ${baseUrl} returned ${res.status}`);
+    } catch (err: any) {
+      serverLog('KeepAlive', 'warn', `Ping ${baseUrl} failed: ${err.message}`);
+    }
+  };
+  setInterval(ping, intervalMs).unref?.();
+  serverLog('KeepAlive', 'info', `Pinging ${baseUrl}/api/version every 10 min so Render does not put the bots to sleep`);
 }
 
 startServer();

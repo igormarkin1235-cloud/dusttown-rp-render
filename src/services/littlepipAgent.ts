@@ -336,7 +336,7 @@ async function generateGeminiReply(systemInstruction: string, prompt: string): P
     prompt,
     temperature: 0.84,
     topP: 0.92,
-    timeoutMs: 15000
+    timeoutMs: 6000
   });
   return text;
 }

@@ -347,7 +347,7 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
             prompt: brushOffPrompt,
             temperature: 0.8,
             maxOutputTokens: 150,
-            timeoutMs: 15000
+            timeoutMs: 6000
           });
           if (resp.text?.trim()) {
             return {
@@ -410,7 +410,7 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
             prompt: repPrompt,
             temperature: 0.75,
             maxOutputTokens: 180,
-            timeoutMs: 15000
+            timeoutMs: 6000
           });
           if (resp.text?.trim()) {
             return {
@@ -532,7 +532,7 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
         prompt,
         temperature: 0.7,
         maxOutputTokens: 350,
-        timeoutMs: 15000
+        timeoutMs: 6000
       });
       return { replyText, actionTaken: 'chat_ai' };
     }

@@ -136,7 +136,8 @@ export async function searchFalloutEquestriaWiki(
   const queryText = String(query || '').replace(/^(?:пипка|литлпип|littlepip)[\s,:!?-]*/iu, '').trim();
   if (!queryText) return [];
 
-  const baseFetcher = fetcher ?? (async (input: string) => fetch(input));
+  // The wiki only adds context; never let a slow fandom.com hold the reply back.
+  const baseFetcher = fetcher ?? (async (input: string) => fetch(input, { signal: AbortSignal.timeout(3000) }));
 
   const apiBase = 'https://falloutequestria.fandom.com/ru/api.php?';
   const searchUrl = `${apiBase}action=query&format=json&list=search&srsearch=${encodeURIComponent(queryText)}&srlimit=5`;
