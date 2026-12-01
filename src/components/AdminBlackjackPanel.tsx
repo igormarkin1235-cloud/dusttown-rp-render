@@ -66,6 +66,17 @@ interface AdminBlackjackPanelProps {
 export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
   currentUserAdminTag = '@MrWhitePio'
 }) => {
+  const adminFetch = (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const initData = (window as any).Telegram?.WebApp?.initData || '';
+    return fetch(input, {
+      ...init,
+      headers: {
+        Authorization: `tma ${initData}`,
+        ...(init.headers as Record<string, string> || {})
+      }
+    });
+  };
+
   const [activeTab, setActiveTab] = useState<'terminal' | 'blacklist' | 'topics' | 'synergy' | 'wiki' | 'logs'>('terminal');
   const [promptText, setPromptText] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
@@ -98,7 +109,7 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
   const [unmuteReasonInput, setUnmuteReasonInput] = useState('');
 
   // Config States
-  const [botToken, setBotToken] = useState('8818102467:AAGCBUGpBf2_pTwBhogsG-5Wt3mujzlgNjE');
+  const [blackjackTokenConfigured, setBlackjackTokenConfigured] = useState(false);
   const [allowedTopics, setAllowedTopics] = useState('general, main, moderation');
   const [readOnlyTopics, setReadOnlyTopics] = useState('news, announcements');
   const [forbiddenTopics, setForbiddenTopics] = useState('private_staff, archive');
@@ -122,19 +133,16 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
   // Fetch status & blacklist
   const refreshData = async () => {
     try {
-      const res = await fetch('/api/blackjack/blacklist');
+      const res = await adminFetch('/api/blackjack/blacklist');
       if (res.ok) {
         const data = await res.json();
         setMutes(data.activeMutes || []);
         setBans(data.activeBans || []);
         setBotBlocks(data.activeBotBlocks || []);
       }
-      const stRes = await fetch('/api/blackjack/status');
+      const stRes = await adminFetch('/api/blackjack/status');
       if (stRes.ok) {
         const stData = await stRes.json();
-        if (stData.config?.telegramBotToken) {
-          setBotToken(stData.config.telegramBotToken);
-        }
         if (Array.isArray(stData.config?.allowedTopicIds)) {
           setAllowedTopics(stData.config.allowedTopicIds.join(', '));
         }
@@ -147,24 +155,25 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
       }
 
       // Load topics map
-      const topRes = await fetch('/api/blackjack/topics');
+      const topRes = await adminFetch('/api/blackjack/topics');
       if (topRes.ok) {
         const topData = await topRes.json();
         if (topData.topics) setTopicsMap(topData.topics);
       }
 
       // Load memory observations
-      const memRes = await fetch('/api/blackjack/memory');
+      const memRes = await adminFetch('/api/blackjack/memory');
       if (memRes.ok) {
         const memData = await memRes.json();
         if (memData.memory?.observations) setMemoryObservations(memData.memory.observations);
       }
 
       // Check bot polling status
-      const botRes = await fetch('/api/blackjack/bot/status');
+      const botRes = await adminFetch('/api/blackjack/bot/status');
       if (botRes.ok) {
         const bData = await botRes.json();
         setBotPolling(Boolean(bData.isPolling));
+        setBlackjackTokenConfigured(Boolean(bData.tokenConfigured));
         setBotLogs(bData.logs || []);
         setServerConnected(true);
       }
@@ -176,7 +185,7 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
   const handleAddTopicByLink = async () => {
     if (!newTopicLink.trim()) return;
     try {
-      const res = await fetch('/api/blackjack/topics/set', {
+      const res = await adminFetch('/api/blackjack/topics/set', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -205,7 +214,7 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
   const handleQuickChangePerm = async (threadId: string, perm: 'read_write' | 'read_only' | 'blocked') => {
     try {
       const existing = topicsMap[threadId];
-      await fetch('/api/blackjack/topics/set', {
+      await adminFetch('/api/blackjack/topics/set', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -221,14 +230,14 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
 
   const handleDeleteTopic = async (threadId: string) => {
     try {
-      await fetch(`/api/blackjack/topics/${threadId}`, { method: 'DELETE' });
+      await adminFetch(`/api/blackjack/topics/${threadId}`, { method: 'DELETE' });
       await refreshData();
     } catch (e) {}
   };
 
   const handleResetBlackjackMemory = async (scope: '24h' | '3d' | 'all') => {
     try {
-      await fetch('/api/blackjack/memory/reset', {
+      await adminFetch('/api/blackjack/memory/reset', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scope })
@@ -246,7 +255,7 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
   const handleToggleBot = async (start: boolean) => {
     setIsTogglingBot(true);
     try {
-      const res = await fetch(`/api/blackjack/bot/${start ? 'start' : 'stop'}`, { method: 'POST' });
+      const res = await adminFetch(`/api/blackjack/bot/${start ? 'start' : 'stop'}`, { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         setBotPolling(start);
@@ -264,7 +273,7 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
   const handleTestConnection = async () => {
     setPingStatus('Проверка связи с Telegram...');
     try {
-      const res = await fetch('/api/blackjack/bot/test', { method: 'POST' });
+      const res = await adminFetch('/api/blackjack/bot/test', { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         setPingStatus(`✅ Связь в норме: @${data.botInfo?.username} (${data.botInfo?.first_name})`);
@@ -293,7 +302,7 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
     setIsProcessing(true);
 
     try {
-      const res = await fetch('/api/blackjack/command', {
+      const res = await adminFetch('/api/blackjack/command', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -348,7 +357,7 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
       if (type === 'ban') endpoint = '/api/blackjack/unban';
       if (type === 'block') endpoint = '/api/blackjack/bot-unblock';
 
-      const res = await fetch(endpoint, {
+      const res = await adminFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -380,18 +389,17 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
   // Save Config
   const handleSaveConfig = async () => {
     try {
-      const res = await fetch('/api/blackjack/config', {
+      const res = await adminFetch('/api/blackjack/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          telegramBotToken: botToken.trim(),
           allowedTopicIds: allowedTopics.split(',').map(s => s.trim()).filter(Boolean),
           readOnlyTopicIds: readOnlyTopics.split(',').map(s => s.trim()).filter(Boolean),
           forbiddenTopicIds: forbiddenTopics.split(',').map(s => s.trim()).filter(Boolean)
         })
       });
       if (res.ok) {
-        setSaveSuccessNotice('Настройки топиков и прав Блэкджек сохранены!');
+        setSaveSuccessNotice('Настройки прав Блэкджек сохранены!');
         setTimeout(() => setSaveSuccessNotice(null), 4000);
       }
     } catch {
@@ -428,9 +436,8 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
           <div className="flex items-center gap-2 text-xs font-mono-pip">
             <div className="px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center gap-1.5">
               <Key className="w-3.5 h-3.5 text-amber-400" />
-              <span className="text-zinc-400">Токен:</span>
-              <span className="text-zinc-200 truncate max-w-[110px]" title={botToken}>
-                {botToken ? `${botToken.substring(0, 8)}...` : 'Не задан'}
+              <span className="text-zinc-400">
+                Секрет {blackjackTokenConfigured ? 'настроен' : 'не задан'}
               </span>
             </div>
             <div className="px-3 py-1.5 rounded-xl bg-red-950/50 border border-red-500/30 text-red-300 flex items-center gap-1.5 font-bold">
@@ -1070,26 +1077,10 @@ export const AdminBlackjackPanel: React.FC<AdminBlackjackPanelProps> = ({
               </div>
             </div>
 
-            {/* Bot Token Configuration */}
-            <div className="p-4 rounded-2xl bg-zinc-900/40 border border-zinc-800 space-y-2">
-              <label className="text-zinc-300 font-bold block text-xs">
-                🔑 Токен Telegram Бота Блэкджек:
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={botToken}
-                  onChange={e => setBotToken(e.target.value)}
-                  className="w-full px-3 py-2 bg-zinc-950 border border-zinc-700 rounded-xl text-xs text-zinc-200"
-                />
-                <button
-                  onClick={handleSaveConfig}
-                  className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold transition whitespace-nowrap"
-                >
-                  Сохранить токен
-                </button>
-              </div>
-            </div>
+            <p className="text-[11px] text-zinc-400">
+              Токен Блэкджек хранится только в Render → Environment как <code>BLACKJACK_TELEGRAM_BOT_TOKEN</code>;
+              панель не запрашивает и не показывает его.
+            </p>
           </div>
         )}
 

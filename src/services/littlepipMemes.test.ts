@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -32,6 +33,8 @@ test('uses the checked-in annotated catalog without Gemini OCR', async () => {
 
   assert.equal(memes.length, 85);
   assert.ok(memes.every(meme => meme.ocrText && meme.description));
+  assert.ok(memes.every(meme => existsSync(meme.filePath)));
+  assert.ok(memes.every(meme => !meme.filePath.startsWith('/unused/')));
   assert.ok(memes.some(meme => meme.ocrText === 'Это шедевр'));
   assert.ok(memes.some(meme => meme.ocrText === 'Не умничай'));
 });

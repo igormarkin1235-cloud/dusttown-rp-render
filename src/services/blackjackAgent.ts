@@ -216,6 +216,24 @@ export interface BlackjackMessageParams {
   adminsList?: string[];
   replyTargetUserId?: number | string;
   replyTargetUsername?: string;
+  conversationHistory?: Array<{ username: string; text: string }>;
+}
+
+export function buildBlackjackPrompt(
+  text: string,
+  senderDisplayName: string,
+  conversationHistory: Array<{ username: string; text: string }> = [],
+  memoryContext = ''
+): string {
+  const recent = conversationHistory.slice(-10);
+  const chatContext = recent.length
+    ? `Предыдущие сообщения в этой вкладке (только подтекст; отвечай прежде всего на адресованное тебе сообщение):\n${recent
+      .map(message => `${message.username}: ${message.text}`)
+      .join('\n')}\n\n`
+    : '';
+  return `${chatContext}Текущее обращение от ${senderDisplayName}: "${text}".
+${memoryContext ? `${memoryContext}\n` : ''}Ответь кратко (2-4 предложения) в своем фирменном характере Блэкджек (Project Horizons): строгая и колкая цундере, которая ворчит на всех, но искренне заботится о Даст Тауне. С обычными участниками держи дистанцию и язви без унижения; с подтвержденными администраторами будь заметно теплее и мягче, сохраняя характер. Если собеседнику плохо — поддержи, не отмахивайся.
+Учитывай историю лишь как контекст, не отвечай на старые реплики вместо текущего обращения. Если спрашивают о командах или правилах, объясни чётко и без лишней воды.`;
 }
 
 /**
@@ -227,7 +245,18 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
   moderationRecord?: any;
   interBotTrigger?: string;
 }> {
-  const { text, senderUsername, senderDisplayName, senderId, topicId, chatId, adminsList, replyTargetUsername, replyTargetUserId } = params;
+  const {
+    text,
+    senderUsername,
+    senderDisplayName,
+    senderId,
+    topicId,
+    chatId,
+    adminsList,
+    replyTargetUsername,
+    replyTargetUserId,
+    conversationHistory = []
+  } = params;
 
   // 1. Topic permission check
   const topicCheck = checkBlackjackTopicPermission(topicId);
@@ -500,9 +529,12 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
     if (apiKey) {
       const ai = new GoogleGenAI({ apiKey });
       const memoryContext = getBlackjackMemoryContextForPrompt();
-      const prompt = `Пользователь ${senderDisplayName || senderUsername} пишет: "${text}".
-${memoryContext ? memoryContext + '\n' : ''}Ответь кратко (2-4 предложения) в своем фирменном характере сурового охранника Стойла 99 Блэкджек (Project Horizons).
-Если спрашивают о боте или правилах, помоги чётко и без лишней воды.`;
+      const prompt = buildBlackjackPrompt(
+        text,
+        senderDisplayName || senderUsername,
+        conversationHistory,
+        memoryContext
+      );
 
       for (const model of [BLACKJACK_GEMINI_MODEL, ...BLACKJACK_GEMINI_FALLBACK_MODELS]) {
         let timeoutHandle: ReturnType<typeof setTimeout> | undefined;

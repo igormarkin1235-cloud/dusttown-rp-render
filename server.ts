@@ -35,6 +35,8 @@ import {
   getLittlepipMemory,
   resetLittlepipMemory,
   deleteSingleMemoryItem,
+  updateSingleMemoryItem,
+  updateLittlepipDialogue,
   rememberLearnedKnowledge
 } from './src/services/littlepipMemory';
 import {
@@ -81,6 +83,7 @@ import {
 import {
   fetchBlackjackWikiDossier
 } from './src/services/projectHorizonsWiki';
+import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,17 +91,42 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = Number(process.env.PORT) || Number(process.env.DEV_PORT) || 3000;
 function getTelegramBotToken(): string {
-  try {
-    const pipCfg = getLittlepipSettings();
-    return (pipCfg as any)?.telegramBotToken || process.env.TELEGRAM_BOT_TOKEN || '';
-  } catch (e) {
-    return process.env.TELEGRAM_BOT_TOKEN || '';
-  }
+  return process.env.TELEGRAM_BOT_TOKEN || '';
 }
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
+
+function requireTelegramAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const authorization = req.header('Authorization') || '';
+  const initData = authorization.startsWith('tma ') ? authorization.slice(4) : '';
+  const user = verifyTelegramWebAppInitData(initData, TELEGRAM_BOT_TOKEN || '');
+  if (!user) {
+    return res.status(401).json({ error: 'Требуется действующая авторизация Telegram Mini App' });
+  }
+
+  const configuredIds = (process.env.BOT_CONTROL_ADMIN_IDS || '')
+    .split(',')
+    .map(id => id.trim())
+    .filter(Boolean);
+  const isAllowedById = configuredIds.includes(String(user.id));
+  const isAllowedByUsername = isAuthorizedBlackjackAdmin(user.username || user.id);
+  if (!isAllowedById && !isAllowedByUsername) {
+    return res.status(403).json({ error: 'Недостаточно прав для управления ботами' });
+  }
+  next();
+}
+
+app.use('/api/littlepip', requireTelegramAdmin);
+app.use('/api/blackjack', requireTelegramAdmin);
+app.use('/api/bot', requireTelegramAdmin);
+
+function withoutTelegramBotToken<T extends { telegramBotToken?: unknown }>(config: T): Omit<T, 'telegramBotToken'> {
+  const safeConfig = { ...config };
+  delete safeConfig.telegramBotToken;
+  return safeConfig;
+}
 
 // Persistent state cache file path
 const DATA_FILE = path.join(__dirname, '.dusttown_data.json');
@@ -1252,7 +1280,7 @@ app.post('/api/littlepip/voice', async (req, res) => {
 app.get('/api/littlepip/config', (req, res) => {
   res.json({
     success: true,
-    settings: getLittlepipSettings()
+    settings: withoutTelegramBotToken(getLittlepipSettings())
   });
 });
 
@@ -1260,7 +1288,7 @@ app.get('/api/littlepip/config', (req, res) => {
 app.post('/api/littlepip/config', (req, res) => {
   try {
     const updated = updateLittlepipSettings(req.body);
-    res.json({ success: true, settings: updated });
+    res.json({ success: true, settings: withoutTelegramBotToken(updated) });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
@@ -1272,7 +1300,7 @@ app.post('/api/littlepip/topics/set', (req, res) => {
     const { threadId, title, permission, enabled, notes } = req.body;
     if (!threadId) return res.status(400).json({ error: 'Missing threadId' });
     const settings = setTopicConfig(threadId, title || `Топик #${threadId}`, permission || 'read_write', enabled ?? true, notes);
-    res.json({ success: true, settings });
+    res.json({ success: true, settings: withoutTelegramBotToken(settings) });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
@@ -1282,7 +1310,7 @@ app.post('/api/littlepip/topics/set', (req, res) => {
 app.delete('/api/littlepip/topics/:threadId', (req, res) => {
   try {
     const settings = removeTopicConfig(req.params.threadId);
-    res.json({ success: true, settings });
+    res.json({ success: true, settings: withoutTelegramBotToken(settings) });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
@@ -1349,6 +1377,32 @@ app.post('/api/littlepip/memory/reset', (req, res) => {
     res.json({ success: true, result, memory: getLittlepipMemory() });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
+  }
+});
+
+app.patch('/api/littlepip/memory/:id', (req, res) => {
+  try {
+    if (typeof req.body?.content !== 'string') {
+      return res.status(400).json({ error: 'Текст записи обязателен' });
+    }
+    const item = updateSingleMemoryItem(req.params.id, req.body.content);
+    if (!item) return res.status(404).json({ error: 'Запись памяти не найдена' });
+    res.json({ success: true, item });
+  } catch (e: any) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+app.patch('/api/littlepip/dialogue/:id', (req, res) => {
+  try {
+    if (typeof req.body?.text !== 'string') {
+      return res.status(400).json({ error: 'Текст сообщения обязателен' });
+    }
+    const message = updateLittlepipDialogue(req.params.id, req.body.text);
+    if (!message) return res.status(404).json({ error: 'Сообщение не найдено' });
+    res.json({ success: true, message });
+  } catch (e: any) {
+    res.status(400).json({ error: e.message });
   }
 });
 
@@ -2057,7 +2111,7 @@ app.get('/api/blackjack/status', async (req, res) => {
       success: true,
       botName: 'Блэкджек (Project Horizons)',
       role: 'Офицер безопасности Стойла 99 / Шериф чата',
-      config,
+      config: withoutTelegramBotToken(config),
       stats: {
         activeMutesCount: activeMutes.length,
         activeBansCount: activeBans.length,
@@ -2213,9 +2267,13 @@ app.post('/api/blackjack/bot-unblock', (req, res) => {
 app.post('/api/blackjack/config', (req, res) => {
   try {
     const current = loadBlackjackConfig();
-    const updated = { ...current, ...req.body };
+    const updated = {
+      ...current,
+      ...req.body,
+      telegramBotToken: process.env.BLACKJACK_TELEGRAM_BOT_TOKEN || ''
+    };
     saveBlackjackConfig(updated);
-    res.json({ success: true, config: updated });
+    res.json({ success: true, config: withoutTelegramBotToken(updated) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -2317,7 +2375,10 @@ app.post('/api/blackjack/topics/set', (req, res) => {
     const { inputLinkOrId, permission, title, notes } = req.body;
     if (!inputLinkOrId) return res.status(400).json({ error: 'Missing inputLinkOrId' });
     const result = setBlackjackTopic(inputLinkOrId, permission || 'read_write', title, notes);
-    res.json(result);
+    res.json({
+      ...result,
+      config: result.config ? withoutTelegramBotToken(result.config) : undefined
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -2326,7 +2387,7 @@ app.post('/api/blackjack/topics/set', (req, res) => {
 app.delete('/api/blackjack/topics/:threadId', (req, res) => {
   try {
     const updated = removeBlackjackTopic(req.params.threadId);
-    res.json({ success: true, config: updated });
+    res.json({ success: true, config: withoutTelegramBotToken(updated) });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

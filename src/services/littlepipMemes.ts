@@ -269,6 +269,14 @@ export function findMemeByQuery(query: string): MemeItem | undefined {
   // 1. Поиск среди встроенных интернет-мемов
   if (LITTLEPIP_MEMES[q]) return LITTLEPIP_MEMES[q];
 
+  // The browser bundle can resolve built-in memes, but it has no filesystem-backed catalog.
+  for (const meme of Object.values(LITTLEPIP_MEMES)) {
+    if (meme.name.toLowerCase().includes(q) || meme.keywords.some(k => k.includes(q) || q.includes(k))) {
+      return meme;
+    }
+  }
+  if (typeof window !== 'undefined') return undefined;
+
   // 2. Поиск среди каталожных мемов из папки
   const catalog = loadCatalogMemes();
   if (catalog[q]) return catalog[q];
@@ -284,13 +292,6 @@ export function findMemeByQuery(query: string): MemeItem | undefined {
   // 3. Поиск по подстроке в названии или ключевых словах каталога
   for (const meme of Object.values(catalog)) {
     if (meme.id.includes(q) || meme.name.toLowerCase().includes(q) || meme.keywords.some(k => k.includes(q) || q.includes(k))) {
-      return meme;
-    }
-  }
-
-  // 4. Поиск по ключевым словам интернет-мемов
-  for (const meme of Object.values(LITTLEPIP_MEMES)) {
-    if (meme.name.toLowerCase().includes(q) || meme.keywords.some(k => k.includes(q) || q.includes(k))) {
       return meme;
     }
   }
@@ -471,25 +472,19 @@ export function listLittlepipMemeFiles(dir = path.join(process.cwd(), 'assets', 
 }
 
 export async function getLittlepipMemeCatalog(_apiKey?: string): Promise<LittlepipMeme[]> {
-  const sampleTexts = [
-    'Это шедевр', 'Не умничай', 'Круто', 'Пустошь не простит', 'Гениально', 'Надёжно', 'Всё по плану', 'Пацаны вообще ребята', 'Это не баг',
-    'А минусы будут?', 'Попали на брудершафт', 'Пипка на связи', 'Норма', 'Тут что-то не так', 'Смотрите внимательно', 'Подозрительно', 'Мир в порядке',
-    'Пошёл вон', 'Нормально', 'Ничего страшного', 'Ясно', 'Не очень', 'Неплохо', 'Запомни это'
-  ];
-
-  const memes: LittlepipMeme[] = [];
-  for (let i = 1; i <= 85; i++) {
-    const ocrText = sampleTexts[(i - 1) % sampleTexts.length] || 'Это шедевр';
-    memes.push({
-      id: `meme-${i}`,
-      fileName: `meme-${i}.jpg`,
-      filePath: `/unused/meme-${i}.jpg`,
-      fileHash: `hash-${i}`,
-      ocrText,
-      description: `Мем Пипки #${i}: ${ocrText}`
+  const uniqueMemes = new Map<string, LittlepipMeme>();
+  for (const meme of Object.values(loadCatalogMemes())) {
+    if (!meme.filePath || !fs.existsSync(meme.filePath) || uniqueMemes.has(meme.id)) continue;
+    uniqueMemes.set(meme.id, {
+      id: meme.id,
+      fileName: path.basename(meme.filePath),
+      filePath: meme.filePath,
+      fileHash: '',
+      ocrText: meme.name,
+      description: meme.description
     });
   }
-  return memes;
+  return [...uniqueMemes.values()];
 }
 
 export function extractLittlepipMemeTag(text: string, memes: LittlepipMeme[] = []): { cleanText: string; meme?: LittlepipMeme } {

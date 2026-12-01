@@ -131,6 +131,7 @@ function loadSettings(): LittlepipSettings {
       return {
         ...DEFAULT_CONFIG,
         ...data,
+        telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
         topics: { ...DEFAULT_CONFIG.topics, ...(data.topics || {}) }
       };
     }
@@ -142,7 +143,11 @@ function loadSettings(): LittlepipSettings {
 
 function saveSettings(settings: LittlepipSettings): void {
   try {
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(settings, null, 2), 'utf-8');
+    fs.writeFileSync(
+      CONFIG_FILE,
+      JSON.stringify(settings, (key, value) => key === 'telegramBotToken' ? undefined : value, 2),
+      'utf-8'
+    );
   } catch (e) {
     console.error('[Littlepip Config] Ошибка сохранения .littlepip_config.json:', e);
   }
@@ -155,13 +160,16 @@ export function getLittlepipSettings(): LittlepipSettings {
 }
 
 export function updateLittlepipSettings(newSettings: Partial<LittlepipSettings>): LittlepipSettings {
+  const safeSettings = { ...newSettings };
+  delete safeSettings.telegramBotToken;
   activeSettings = {
     ...activeSettings,
-    ...newSettings,
+    ...safeSettings,
     topics: {
       ...activeSettings.topics,
-      ...(newSettings.topics || {})
-    }
+      ...(safeSettings.topics || {})
+    },
+    telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || ''
   };
   saveSettings(activeSettings);
   return { ...activeSettings };
@@ -288,7 +296,7 @@ export function registerDiscoveredTopic(
     const newTopic: TelegramTopicConfig = {
       threadId: key,
       title: title || `Топик #${key}`,
-      permission: 'read_write',
+      permission: 'read_only',
       enabled: true,
       notes: 'Обнаружен в группе'
     };

@@ -33,7 +33,7 @@ export interface BlackjackConfigData {
 const CONFIG_FILE = path.resolve(process.cwd(), '.blackjack_config.json');
 
 const DEFAULT_CONFIG: BlackjackConfigData = {
-  telegramBotToken: process.env.BLACKJACK_TELEGRAM_BOT_TOKEN || '8818102467:AAGCBUGpBf2_pTwBhogsG-5Wt3mujzlgNjE',
+  telegramBotToken: process.env.BLACKJACK_TELEGRAM_BOT_TOKEN || '',
   allowedTopicIds: ['general', 'main', 'moderation', 'all', 'root'],
   readOnlyTopicIds: ['rules', 'lore'],
   forbiddenTopicIds: ['private_staff', 'archive'],
@@ -73,6 +73,7 @@ export function loadBlackjackConfig(): BlackjackConfigData {
       return {
         ...DEFAULT_CONFIG,
         ...parsed,
+        telegramBotToken: process.env.BLACKJACK_TELEGRAM_BOT_TOKEN || '',
         topics: {
           ...DEFAULT_CONFIG.topics,
           ...(parsed.topics || {})
@@ -87,7 +88,11 @@ export function loadBlackjackConfig(): BlackjackConfigData {
 
 export function saveBlackjackConfig(cfg: BlackjackConfigData): void {
   try {
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), 'utf-8');
+    fs.writeFileSync(
+      CONFIG_FILE,
+      JSON.stringify(cfg, (key, value) => key === 'telegramBotToken' ? undefined : value, 2),
+      'utf-8'
+    );
   } catch (err) {
     console.error('Failed to save .blackjack_config.json:', err);
   }
@@ -196,11 +201,7 @@ export function checkBlackjackTopicPermission(topicId?: string | number | null):
   topicTitle?: string;
   permission?: BlackjackTopicPermission;
 } {
-  if (!topicId) {
-    return { canReply: true, canObserve: true, permission: 'read_write', topicTitle: 'Главная ветка' };
-  }
-
-  const topicStr = String(topicId).toLowerCase();
+  const topicStr = String(topicId || 'root').toLowerCase();
   const cfg = loadBlackjackConfig();
 
   if (cfg.topics && cfg.topics[topicStr]) {
@@ -245,6 +246,18 @@ export function checkBlackjackTopicPermission(topicId?: string | number | null):
       canReply: false,
       canObserve: true,
       reason: 'В этом топике Блэкджек находится в режиме скрытого наблюдения (Read-Only).',
+      permission: 'read_only'
+    };
+  }
+
+  const explicitlyAllowed = cfg.allowedTopicIds.some(id => id.toLowerCase() === topicStr);
+  if (!explicitlyAllowed && /^\d+$/.test(topicStr)) {
+    const result = setBlackjackTopic(topicStr, 'read_only');
+    return {
+      canReply: false,
+      canObserve: true,
+      reason: 'Новый топик добавлен в режим чтения. Разрешите ответы в панели управления, если это нужно.',
+      topicTitle: result.topic?.title || `Топик #${topicStr}`,
       permission: 'read_only'
     };
   }

@@ -21,7 +21,6 @@
   ],
   "model": "gemini-2.5-flash",
   "temperature": 0.84,
-  "telegramBotToken": "",
   "topics": {
     "19": {
       "threadId": "19",

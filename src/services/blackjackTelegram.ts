@@ -28,6 +28,21 @@ export interface BlackjackBotLog {
 // In-memory cache for chat administrators and username -> numeric ID resolution
 const blackjackChatAdminsCache = new Map<string, { admins: any[]; cachedAt: number }>();
 const telegramUserMap = new Map<string, number>();
+const recentBlackjackConversations = new Map<string, Array<{ username: string; text: string }>>();
+
+function rememberBlackjackConversationMessage(
+  chatId: number | string,
+  topicId: string | undefined,
+  username: string,
+  text: string
+): Array<{ username: string; text: string }> {
+  const key = `${chatId}:${topicId || 'root'}`;
+  const messages = recentBlackjackConversations.get(key) || [];
+  const previous = messages.slice(-10);
+  messages.push({ username, text: text.slice(0, 1000) });
+  recentBlackjackConversations.set(key, messages.slice(-10));
+  return previous;
+}
 
 export function cacheTelegramUser(username: string | undefined, id: number) {
   if (id) {
@@ -175,14 +190,12 @@ export function getBlackjackBotLogs(): BlackjackBotLog[] {
 
 export function getBlackjackBotStatus() {
   const cfg = loadBlackjackConfig();
-  const token = cfg.telegramBotToken || process.env.BLACKJACK_TELEGRAM_BOT_TOKEN || '8818102467:AAGCBUGpBf2_pTwBhogsG-5Wt3mujzlgNjE';
   return {
     isPolling: isBlackjackPolling,
     botInfo: blackjackBotInfo,
     logs: blackjackLogs,
     lastError: lastBlackjackError,
-    tokenConfigured: Boolean(token),
-    tokenMasked: token ? `${token.substring(0, 10)}...${token.slice(-4)}` : 'Не задан',
+    tokenConfigured: Boolean(process.env.BLACKJACK_TELEGRAM_BOT_TOKEN),
     activeTopicIds: cfg.allowedTopicIds,
     readOnlyTopicIds: cfg.readOnlyTopicIds,
     forbiddenTopicIds: cfg.forbiddenTopicIds,
@@ -194,8 +207,7 @@ export function getBlackjackBotStatus() {
  * Execute Telegram API call using Blackjack's bot token
  */
 export async function tgBlackjackApi(method: string, body?: any) {
-  const cfg = loadBlackjackConfig();
-  const token = cfg.telegramBotToken || process.env.BLACKJACK_TELEGRAM_BOT_TOKEN || '8818102467:AAGCBUGpBf2_pTwBhogsG-5Wt3mujzlgNjE';
+  const token = process.env.BLACKJACK_TELEGRAM_BOT_TOKEN;
   if (!token) {
     throw new Error('Токен Telegram для Блэкджек не настроен');
   }
@@ -255,7 +267,8 @@ export async function startBlackjackPolling(options: { resolveUserId?: (username
     while (isBlackjackPolling && blackjackAbortController && !blackjackAbortController.signal.aborted) {
       try {
         const cfg = loadBlackjackConfig();
-        const token = cfg.telegramBotToken || process.env.BLACKJACK_TELEGRAM_BOT_TOKEN || '8818102467:AAGCBUGpBf2_pTwBhogsG-5Wt3mujzlgNjE';
+        const token = process.env.BLACKJACK_TELEGRAM_BOT_TOKEN;
+        if (!token) throw new Error('Токен Telegram для Блэкджек не настроен');
         const url = `https://api.telegram.org/bot${token}/getUpdates?offset=${lastUpdateId + 1}&timeout=20`;
 
         const res = await fetch(url, { signal: blackjackAbortController.signal });
@@ -322,13 +335,17 @@ export async function sendBlackjackReply(
   }
 
   try {
-    return await tgBlackjackApi('sendMessage', body);
+    const result = await tgBlackjackApi('sendMessage', body);
+    rememberBlackjackConversationMessage(chatId, topicId === 'root' ? undefined : String(topicId), 'Блэкджек', text);
+    return result;
   } catch (err: any) {
     // If Telegram rejected Markdown formatting, retry immediately with plain text
     if (body.parse_mode) {
       delete body.parse_mode;
       try {
-        return await tgBlackjackApi('sendMessage', body);
+        const result = await tgBlackjackApi('sendMessage', body);
+        rememberBlackjackConversationMessage(chatId, topicId === 'root' ? undefined : String(topicId), 'Блэкджек', text);
+        return result;
       } catch (err2: any) {
         addBlackjackLog('error', `Ошибка отправки ответа: ${err2.message}`);
         throw err2;
@@ -365,8 +382,24 @@ async function processBlackjackUpdate(
     return; // Forbidden topic
   }
 
+  const isTopicAdminCommand = /^\/(?:bj_topic|bj_bind|bj_read|bj_write|bj_block)(?:@\w+)?(?:\s|$)/i.test(text);
+  if (isTopicAdminCommand) {
+    const isAdmin = await isSenderTelegramAdmin(chatId, user.id, user.username, msg.chat.type === 'private');
+    if (!isAdmin) {
+      await sendBlackjackReply(chatId, topicId, msg.message_id, '⛔ Настраивать вкладки могут только администраторы чата.');
+      return;
+    }
+  }
+
+  const conversationHistory = rememberBlackjackConversationMessage(
+    chatId,
+    topicId,
+    senderUsername,
+    text
+  );
+
   // Read-only topic: quietly observe and remember information into Blackjack persistent memory
-  if (topicPerm.canObserve && !topicPerm.canReply) {
+  if (topicPerm.canObserve && !topicPerm.canReply && !isTopicAdminCommand) {
     rememberBlackjackObservation(
       topicId || 'root',
       topicPerm.topicTitle || (topicId ? `Топик #${topicId}` : 'Основная ветка'),
@@ -528,7 +561,8 @@ async function processBlackjackUpdate(
       topicId,
       adminsList: adminTags,
       replyTargetUserId,
-      replyTargetUsername
+      replyTargetUsername,
+      conversationHistory
     });
 
     // If an action was taken (mute/ban/unmute), execute actual Telegram restriction if needed

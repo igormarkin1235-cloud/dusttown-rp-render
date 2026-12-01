@@ -27,6 +27,7 @@ export interface LittlepipMemoryStore {
   lastUpdated: string;
   learnedKnowledge: LearnedKnowledgeItem[];
   recentDialogues: Array<{
+    id?: string;
     chatId: string | number;
     threadId: string | number;
     username: string;
@@ -188,6 +189,7 @@ export function recordDialogueMessage(
   text: string
 ): void {
   memoryStore.recentDialogues.push({
+    id: `dialog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     chatId,
     threadId,
     username,
@@ -195,9 +197,8 @@ export function recordDialogueMessage(
     timestamp: Date.now()
   });
 
-  // Храним последние 200 сообщений диалогов
-  if (memoryStore.recentDialogues.length > 200) {
-    memoryStore.recentDialogues = memoryStore.recentDialogues.slice(-200);
+  if (memoryStore.recentDialogues.length > 1000) {
+    memoryStore.recentDialogues = memoryStore.recentDialogues.slice(-1000);
   }
   saveMemoryStore(memoryStore);
 }
@@ -252,6 +253,37 @@ export function deleteSingleMemoryItem(id: string): boolean {
     return true;
   }
   return false;
+}
+
+export function updateSingleMemoryItem(id: string, content: string): LearnedKnowledgeItem | null {
+  const cleanContent = content.trim();
+  if (!cleanContent || cleanContent.length > 4000) {
+    throw new Error('Текст записи должен содержать от 1 до 4000 символов');
+  }
+
+  const item = memoryStore.learnedKnowledge.find(entry => entry.id === id);
+  if (!item) return null;
+
+  item.content = cleanContent;
+  item.timestamp = Date.now();
+  item.isoDate = new Date(item.timestamp).toISOString();
+  saveMemoryStore(memoryStore);
+  return { ...item };
+}
+
+export function updateLittlepipDialogue(id: string, text: string) {
+  const cleanText = text.trim();
+  if (!cleanText || cleanText.length > 4000) {
+    throw new Error('Текст сообщения должен содержать от 1 до 4000 символов');
+  }
+
+  const message = memoryStore.recentDialogues.find(entry => entry.id === id);
+  if (!message) return null;
+
+  message.text = cleanText;
+  message.timestamp = Date.now();
+  saveMemoryStore(memoryStore);
+  return { ...message };
 }
 
 /**

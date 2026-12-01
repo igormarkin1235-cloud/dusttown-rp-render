@@ -28,12 +28,16 @@
    * **Instance Type:** `Free` (бесплатно)
 5. В разделе **Environment Variables** (переменные окружения) добавьте:
    * `TELEGRAM_BOT_TOKEN` = значение, выданное BotFather. Добавьте его напрямую в Environment Variables на Render, не храните в GitHub.
+   * `BLACKJACK_TELEGRAM_BOT_TOKEN` = отдельный токен Блэкджек, также только в Render Environment.
+   * `BOT_CONTROL_ADMIN_IDS` = необязательно: Telegram numeric ID доверенных администраторов через запятую.
    * `GEMINI_API_KEY` = ключ Google Gemini для ответов AI-агента и озвучки Littlepip. Для голоса используется `gemini-3.8-flash-lite-tts` с бесплатной квотой Google AI Studio; при превышении квоты Mini App использует системный голос браузера.
    * `YOUTUBE_API_KEY` = server-side ключ Google Cloud с включённым YouTube Data API v3; нужен для поиска песен и не должен попадать в браузер или GitHub.
    * `NODE_ENV` = `production`
 6. Нажмите **«Deploy Web Service»**.
 
 Бот автоматически запускает Telegram polling в production. Используйте один активный экземпляр сервиса; чтобы отключить polling, задайте `DISABLE_TELEGRAM_POLLING=true`. Для контекста Литлпип по последним сообщениям группы откройте `@BotFather` → `/setprivacy` → выберите бота → `Disable`, затем удалите бота из группы и добавьте снова. При включённой Group Privacy Telegram не передаёт боту обычные сообщения; личные чаты и команды продолжают работать.
+
+Если токен бота когда-либо оказался в исходниках, ZIP, истории Git или сообщении, считайте его скомпрометированным: в `@BotFather` откройте `/mybots` → выберите соответствующего бота → **API Token** → **Revoke**, затем сохраните новый токен непосредственно в Render → **Environment** под правильным именем переменной и выполните deploy. Сделайте это отдельно для обоих ботов. Не присылайте токены в чат, не вставляйте их в Mini App и не добавляйте `.env` в Git. Панель управления проверяет администратора по подписанным данным Telegram Mini App.
 
 Аватар для радио-чата размещается в `public/avatars/littlepip.gif`.
 

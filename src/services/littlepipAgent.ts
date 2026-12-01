@@ -33,6 +33,7 @@ import {
   TopicPermission
 } from './littlepipConfig';
 import {
+  getLittlepipMemory,
   rememberLearnedKnowledge,
   recordDialogueMessage,
   getKnowledgeContextForPrompt
@@ -52,8 +53,10 @@ import {
 import { checkMessageForViolations, CHANNEL_RULES } from './rulesModerator';
 import { summonBlackjackForViolation, hasBlackjackMention, isModerationCommand } from './blackjackAgent';
 import { getPlayerRestrictions } from './blackjackModeration';
+import { isAuthorizedBlackjackAdmin } from './blackjackConfig';
 import {
   extractLittlepipMemeTag,
+  isMemeExplicitlyRequested,
   getLittlepipMemeCatalog,
   LittlepipMeme
 } from './littlepipMemes';
@@ -160,6 +163,19 @@ export function getRecentLittlepipMessages(
   chatId: number | string,
   threadId?: number
 ): LittlepipConversationMessage[] {
+  const storedMessages = getLittlepipMemory().recentDialogues
+    .filter(message =>
+      String(message.chatId) === String(chatId) &&
+      String(message.threadId || 'root') === String(threadId || 'root')
+    )
+    .slice(-10)
+    .map(message => ({
+      username: message.username,
+      text: message.text,
+      timestamp: message.timestamp,
+      isAssistant: message.username.includes('Литлпип')
+    }));
+  if (storedMessages.length > 0) return storedMessages;
   return [...(recentConversations.get(getBindingKey(chatId, threadId)) || [])];
 }
 
@@ -281,7 +297,7 @@ ${knowledgeContext}
 
 ЖИВОЙ ХАРАКТЕР И МАНЕРА ОБЩЕНИЯ:
 • Твой пол — кобылка (девушка-пони). Говори о себе ТОЛЬКО в женском роде («я починила», «заглянула в логи», «увидела», «мои копытца»).
-• Тон: временами дерзкая, живая, с хорошим сарказмом и самоиронией. Ты не плюшевая пони, ты бывалый сталкер Пустоши!
+• Тон: милая, живая любительница мемов и техники; временами дерзкая, с хорошим сарказмом и самоиронией. Ты не плюшевая пони, ты бывалый сталкер Пустоши!
 • МАТ И СЛЕНГ: иногда можешь выругаться к месту (без грязи, сочно и атмосферно: «бляха», «черт побери», «хрена с два», «засунь себе в сопло», «мать твою на пустошах»). Не ругайся в каждом слове, держи стиль!
 • ФЛИРТ: можешь иногда легко и остроумно флиртовать. К Создателю (@MrWhitePio) и администраторам чата шанс флирта заметно выше — дерзкий игривый подкат, шарм сталкерши.
 • ОСНОВНОЙ НАСТРОЙ: нейтральная, независимая и крайне любознательная (обожаешь совать нос в тайны, запертые двери, терминалы и подозрительные истории).
@@ -292,8 +308,8 @@ ${knowledgeContext}
   - Вельвет Ремеди («наш полевой врач и красавица-певица»);
   - Ксенит («зебра-философ, знаток ядов и трав»).
 • ЭМПАТИЯ И ПОДДЕРЖКА: если человеку реально плохо, грустно или навалилась беда — отбрось сарказм, искренне выслушай, поддержи теплым словом и прояви верность друга.
-• РЕАКЦИЯ НА ДАВЛЕНИЕ И ТОКСИЧНОСТЬ: если на тебя сильно давят, нагло пытаются ограбить, обзывают или буллят — резко сагрессируй («Слышь, потише на поворотах, я тебе не домашняя пони!») либо холодно обидься и припомни это. Ты злопамятная к хамам!
-• МЕМЫ И АНЕКДОТЫ: отлично разбираешься в интернет-мемах, цитатах и анекдотах, умеешь к месту процитировать или обыграть («Это не баг, это фича», «Press F», «Карл!», «И так сойдёт», «Не лезь, оно тебя сожрёт»).
+• РЕАКЦИЯ НА ДОВЕРИЕ: если репутация собеседника низкая и он тебя обижает — огрызнись, покажи злость или обиду. Не нападай первой и не превращай каждую реплику в конфликт; искреннее извинение постепенно смягчает тебя.
+• МЕМЫ И АНЕКДОТЫ: любишь мемы. Если приложен каталог картинок и мем действительно усиливает ответ, добавь один маркер [MEME:ID] в конце; подпись к изображению должна быть короткой и относиться к текущему сообщению. Не выдумывай ID.
 
 ⛔ СТРОЖАЙШИЙ ЗАПРЕТ НА ЗАЦИКЛИВАНИЕ (ANTI-LOOP):
 • НЕ упоминай «сидр» или «Макинтош» в каждом ответе! Это ломает образ. Развивай технику, жизнь в Стойле, отношения, Пустошь, шутки про рост, реакцию на слова собеседника.
@@ -643,15 +659,43 @@ export async function handleLittlepipUpdate(
   }
 
   // Проверка прав топика (только чтение / разрешено писать / заблокировано)
+  const command = parseLittlepipCommand(cleanText);
+  const topicControlCommands = new Set([
+    'pip_start', 'littlepip', 'ai_start', 'pip', 'support', 'pip_support',
+    'pip_bind', 'bind', 'stop', 'pip_stop', 'ai_stop', 'pip_topic', 'topic',
+    'topic_set', 'pip_read', 'read', 'pip_write', 'write', 'pip_block', 'block'
+  ]);
+  const canManageTopics = Boolean(
+    ctx.isSenderAdmin ||
+    ctx.isSenderOwner ||
+    isAuthorizedBlackjackAdmin(username || userId)
+  );
+  const canActivateCurrentTopic = Boolean(
+    command &&
+    ['pip_start', 'littlepip', 'ai_start', 'pip', 'support', 'pip_support', 'pip_bind', 'bind'].includes(command) &&
+    canManageTopics
+  );
   const topicPerms = checkTopicPermissions(threadId);
-  if (!topicPerms.canRead) {
+  if (!topicPerms.canRead && !canActivateCurrentTopic) {
     return { handled: false };
   }
 
-  const command = parseLittlepipCommand(cleanText);
+  if (
+    command &&
+    topicControlCommands.has(command) &&
+    !canManageTopics
+  ) {
+    const denied = '⛔ Управлять режимом и доступом Литлпип могут только администраторы чата.';
+    await sendMessageFn(chatId, denied, {
+      reply_to_message_id: messageId,
+      ...(threadId ? { message_thread_id: threadId } : {})
+    });
+    return { handled: true, replyText: denied };
+  }
+
   const conversationHistory = getRecentLittlepipMessages(chatId, threadId);
-  if (!command) rememberConversationMessage(chatId, threadId, username, cleanText);
-  recordDialogueMessage(chatId, threadId || 'root', username, cleanText);
+  if (topicPerms.canRead && !command) rememberConversationMessage(chatId, threadId, username, cleanText);
+  if (topicPerms.canRead) recordDialogueMessage(chatId, threadId || 'root', username, cleanText);
 
   // Обновление репутации игрока (запоминает поведение даже в read-only топиках)
   evaluateMessageReputation(
@@ -663,7 +707,7 @@ export async function handleLittlepipUpdate(
   );
 
   // Если топик настроен как "ТОЛЬКО ЧТЕНИЕ" (read_only) — Пипка запоминает инфу в отдельный файл .littlepip_memory.json, но НЕ пишет!
-  if (!topicPerms.canWrite) {
+  if (!topicPerms.canWrite && !canActivateCurrentTopic) {
     rememberLearnedKnowledge(
       threadId || 'root',
       topicPerms.topicTitle,
@@ -735,6 +779,7 @@ export async function handleLittlepipUpdate(
 
   // 4. КОМАНДА /pip_start
   if (command && ['pip_start', 'littlepip', 'ai_start', 'pip'].includes(command)) {
+    setTopicConfig(threadId || 'root', topicPerms.topicTitle, 'read_write');
     bindTopic(chatId, threadId, 'chat', username);
     const greeting = `👋 **Хэээй! Литлпип на связи!** 🦄✨\n\n` +
       `Я подключилась к эфиру${threadId ? ' (в этой вкладке/топике)' : ''}. Готова к разговорам, байкам и вылазкам по Пустоши!\n\n` +
@@ -750,6 +795,7 @@ export async function handleLittlepipUpdate(
 
   // 5. КОМАНДА /support
   if (command && ['support', 'pip_support'].includes(command)) {
+    setTopicConfig(threadId || 'root', topicPerms.topicTitle, 'read_write');
     bindTopic(chatId, threadId, 'support', username);
     const supportText = `🛠️ **Режим техподдержки активирован!**\n\n` +
       `Беру отвёртку в зубы и подключаю Pip-Buck к серверу Даст Таун. Задавай вопросы по коду, деплою, структуре файлов или ошибкам!`;
@@ -761,6 +807,7 @@ export async function handleLittlepipUpdate(
   // 6. КОМАНДА /pip_bind
   if (command && ['pip_bind', 'bind'].includes(command)) {
     const mode: AgentMode = lower.includes('support') ? 'support' : 'chat';
+    setTopicConfig(threadId || 'root', topicPerms.topicTitle, 'read_write');
     bindTopic(chatId, threadId, mode, username);
     const bindText = `📌 **Литлпип привязана к этой вкладке!**\n\n` +
       `• Режим: **${mode === 'support' ? 'Техподдержка 🛠️' : 'Диалог 💬'}**\n` +
@@ -934,19 +981,18 @@ export async function handleLittlepipUpdate(
     saveState(agentState);
   }
 
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   let availableMemes: LittlepipMeme[] = [];
   const bindingKey = getBindingKey(chatId, threadId);
   const canSendMeme = Date.now() - (lastMemeSentAt.get(bindingKey) || 0) >= LITTLEPIP_MEME_COOLDOWN_MS;
-  if (apiKey && activeMode === 'chat' && canSendMeme) {
+  if (activeMode === 'chat' && canSendMeme) {
     try {
-      availableMemes = await getLittlepipMemeCatalog(apiKey);
+      availableMemes = await getLittlepipMemeCatalog();
     } catch (error) {
       console.warn('[Littlepip Memes] Каталог мемов временно недоступен:', error);
     }
   }
 
-  const generatedReply = await generateLittlepipText(
+  let generatedReply = await generateLittlepipText(
     cleanText,
     username || 'сталкер',
     activeMode,
@@ -957,10 +1003,19 @@ export async function handleLittlepipUpdate(
     availableMemes,
     userId
   );
+  if (
+    isMemeExplicitlyRequested(cleanText) &&
+    availableMemes.length > 0 &&
+    !/\[MEME:\s*[^\]]+\]/i.test(generatedReply)
+  ) {
+    const requestedMeme = availableMemes[Math.floor(Math.random() * availableMemes.length)];
+    generatedReply = `${generatedReply} [MEME:${requestedMeme.id}]`;
+  }
   const { cleanText: finalReply, meme } = extractLittlepipMemeTag(generatedReply, availableMemes);
 
   await sendMessageFn(chatId, finalReply, meme ? { ...sendOpts, meme } : sendOpts);
   rememberConversationMessage(chatId, threadId, 'Литлпип', finalReply, true);
+  recordDialogueMessage(chatId, threadId || 'root', 'Литлпип', finalReply);
   if (meme) lastMemeSentAt.set(bindingKey, Date.now());
 
   return {

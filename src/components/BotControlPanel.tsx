@@ -10,12 +10,9 @@ import {
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
-  Eye,
-  EyeOff,
   Sparkles,
   Download,
   Check,
-  Copy,
   FileArchive,
   Globe,
   Server,
@@ -41,14 +38,38 @@ interface BotControlPanelProps {
 export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp }) => {
   const [isPolling, setIsPolling] = useState(true);
   const [botInfo, setBotInfo] = useState<any>(null);
+  const [telegramBotConfigured, setTelegramBotConfigured] = useState(false);
+  const [littlepipTopics, setLittlepipTopics] = useState<Record<string, {
+    threadId: number | string;
+    title: string;
+    permission: 'read_write' | 'read_only' | 'blocked';
+  }>>({});
+  const [littlepipTopicInput, setLittlepipTopicInput] = useState('');
+  const [littlepipTopicPermission, setLittlepipTopicPermission] = useState<'read_write' | 'read_only' | 'blocked'>('read_only');
+  const [littlepipTopicNotice, setLittlepipTopicNotice] = useState<string | null>(null);
+  const [littlepipMemories, setLittlepipMemories] = useState<Array<{
+    id: string;
+    topicId: string | number;
+    topicTitle: string;
+    author: string;
+    content: string;
+    timestamp: number;
+  }>>([]);
+  const [littlepipDialogues, setLittlepipDialogues] = useState<Array<{
+    id?: string;
+    threadId: string | number;
+    username: string;
+    text: string;
+    timestamp: number;
+  }>>([]);
+  const [littlepipMemoryTopic, setLittlepipMemoryTopic] = useState('all');
+  const [littlepipMemoryNotice, setLittlepipMemoryNotice] = useState<string | null>(null);
   const [logs, setLogs] = useState<Array<{ id: string; time: string; type: string; text: string }>>([
     { id: '1', time: '12:00:00', type: 'info', text: 'Сервер DustTown RP запущен' },
-    { id: '2', time: '12:00:01', type: 'info', text: 'Telegram Long-Polling активен (Токен: 8987511998...)' }
+    { id: '2', time: '12:00:01', type: 'info', text: 'Telegram Long-Polling активен' }
   ]);
-  const [showToken, setShowToken] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
-  const [copiedToken, setCopiedToken] = useState(false);
 
   const [chatMessages, setChatMessages] = useState<Array<{ id: string; sender: 'user' | 'bot'; text: string; buttons?: any[] }>>([
     {
@@ -69,32 +90,137 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
   const [inputMsg, setInputMsg] = useState('/start');
   const [loading, setLoading] = useState(false);
 
-  const BOT_TOKEN = '8987511998:AAFZ5TWBa1w855MH23LmD9y5SV2z9jOjGVA';
+  const telegramAuthHeaders = (): Record<string, string> => ({
+    Authorization: `tma ${(window as any).Telegram?.WebApp?.initData || ''}`
+  });
+
+  const adminFetch = (input: RequestInfo | URL, init: RequestInit = {}) =>
+    fetch(input, {
+      ...init,
+      headers: { ...telegramAuthHeaders(), ...(init.headers as Record<string, string> || {}) }
+    });
 
   // Fetch status from server
   const fetchStatus = async () => {
     try {
-      const res = await fetch('/api/bot/status');
+      const res = await adminFetch('/api/bot/status');
       if (res.ok) {
         const data = await res.json();
         setIsPolling(data.isPolling);
+        setTelegramBotConfigured(Boolean(data.telegramBotConfigured));
         if (data.botInfo) setBotInfo(data.botInfo);
         if (Array.isArray(data.logs) && data.logs.length > 0) setLogs(data.logs);
       }
     } catch (e) {}
   };
 
+  const fetchLittlepipTopics = async () => {
+    try {
+      const res = await adminFetch('/api/littlepip/config');
+      if (!res.ok) return;
+      const data = await res.json();
+      setLittlepipTopics(data.settings?.topics || {});
+    } catch (e) {}
+  };
+
+  const fetchLittlepipMemory = async () => {
+    try {
+      const res = await adminFetch('/api/littlepip/memory');
+      if (!res.ok) return;
+      const data = await res.json();
+      setLittlepipMemories(data.memory?.learnedKnowledge || []);
+      setLittlepipDialogues(data.memory?.recentDialogues || []);
+    } catch (e) {}
+  };
+
   useEffect(() => {
     fetchStatus();
+    fetchLittlepipTopics();
+    fetchLittlepipMemory();
     const interval = setInterval(fetchStatus, 4000);
     return () => clearInterval(interval);
   }, []);
+
+  const saveLittlepipTopicPermission = async (
+    threadId: string | number,
+    permission: 'read_write' | 'read_only' | 'blocked',
+    title?: string
+  ) => {
+    const response = await adminFetch('/api/littlepip/topics/set', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ threadId, permission, title })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || 'Не удалось сохранить права топика');
+    }
+    setLittlepipTopics(result.settings?.topics || {});
+    setLittlepipTopicNotice('Настройки топиков Литлпип сохранены.');
+    setTimeout(() => setLittlepipTopicNotice(null), 4000);
+  };
+
+  const handleAddLittlepipTopic = async () => {
+    if (!littlepipTopicInput.trim()) return;
+    try {
+      await saveLittlepipTopicPermission(littlepipTopicInput.trim(), littlepipTopicPermission);
+      setLittlepipTopicInput('');
+    } catch (error: any) {
+      setLittlepipTopicNotice(error.message || 'Ошибка сохранения');
+    }
+  };
+
+  const saveLittlepipMemory = async (item: typeof littlepipMemories[number]) => {
+    try {
+      const res = await adminFetch(`/api/littlepip/memory/${encodeURIComponent(item.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: item.content })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Не удалось сохранить запись');
+      setLittlepipMemoryNotice('Запись памяти обновлена.');
+    } catch (error: any) {
+      setLittlepipMemoryNotice(error.message || 'Ошибка сохранения записи');
+    }
+    setTimeout(() => setLittlepipMemoryNotice(null), 4000);
+  };
+
+  const deleteLittlepipMemory = async (id: string) => {
+    try {
+      const res = await adminFetch(`/api/littlepip/memory/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Не удалось удалить запись');
+      setLittlepipMemories(data.memory?.learnedKnowledge || []);
+      setLittlepipMemoryNotice('Запись удалена из памяти.');
+    } catch (error: any) {
+      setLittlepipMemoryNotice(error.message || 'Ошибка удаления записи');
+    }
+    setTimeout(() => setLittlepipMemoryNotice(null), 4000);
+  };
+
+  const saveLittlepipDialogue = async (message: typeof littlepipDialogues[number]) => {
+    if (!message.id) return;
+    try {
+      const res = await adminFetch(`/api/littlepip/dialogue/${encodeURIComponent(message.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: message.text })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Не удалось сохранить сообщение');
+      setLittlepipMemoryNotice('Сообщение обновлено в памяти.');
+    } catch (error: any) {
+      setLittlepipMemoryNotice(error.message || 'Ошибка сохранения сообщения');
+    }
+    setTimeout(() => setLittlepipMemoryNotice(null), 4000);
+  };
 
   const handleTogglePolling = async () => {
     setLoading(true);
     try {
       const endpoint = isPolling ? '/api/bot/stop' : '/api/bot/start';
-      const res = await fetch(endpoint, { method: 'POST' });
+      const res = await adminFetch(endpoint, { method: 'POST' });
       if (res.ok) {
         const data = await res.json();
         setIsPolling(data.isPolling);
@@ -159,12 +285,6 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
     } finally {
       setIsDownloading(false);
     }
-  };
-
-  const handleCopyToken = () => {
-    navigator.clipboard.writeText(BOT_TOKEN);
-    setCopiedToken(true);
-    setTimeout(() => setCopiedToken(false), 3000);
   };
 
   // Incremental Update / GitHub Patch states
@@ -368,7 +488,7 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
 
     try {
       const mode = lower.includes('support') ? 'support' : 'chat';
-      const res = await fetch('/api/littlepip/chat', {
+      const res = await adminFetch('/api/littlepip/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -439,7 +559,7 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
                 </span>
               </div>
               <p className="text-xs text-zinc-400 font-mono-pip mt-0.5">
-                DustTown RP Bot • Токен: {showToken ? BOT_TOKEN : '8987511998:AAFZ5TWBa1w855...'}
+                DustTown RP Bot • {telegramBotConfigured ? 'Секрет подключен на сервере' : 'Токен не настроен'}
               </p>
             </div>
           </div>
@@ -513,14 +633,6 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
                   <span>Скачать для Render (.ZIP)</span>
                 </>
               )}
-            </button>
-
-            <button
-              onClick={() => setShowToken(!showToken)}
-              className="p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800 transition"
-              title={showToken ? 'Скрыть токен' : 'Показать токен'}
-            >
-              {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
 
             <button
@@ -759,29 +871,14 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
         </div>
 
         {/* Ready Environment Variables Snippet */}
-        <div className="p-4 rounded-2xl bg-black/60 border border-zinc-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs font-mono-pip relative z-10">
+        <div className="p-4 rounded-2xl bg-black/60 border border-zinc-800 flex flex-col gap-2 text-xs font-mono-pip relative z-10">
           <div className="space-y-1">
-            <span className="text-zinc-500 uppercase text-[10px]">Переменная окружения для Render (Environment Variables):</span>
-            <div className="text-zinc-200 font-bold">
-              <span className="text-indigo-400">TELEGRAM_BOT_TOKEN</span> = <span className="text-amber-300">{BOT_TOKEN}</span>
+            <span className="text-zinc-500 uppercase text-[10px]">Хранение секретов Telegram:</span>
+            <div className="text-zinc-200">
+              Добавьте <code className="text-indigo-300">TELEGRAM_BOT_TOKEN</code> в Render → ваш сервис → Environment.
+              Не вставляйте токен в Mini App, код, ZIP или чат.
             </div>
           </div>
-          <button
-            onClick={handleCopyToken}
-            className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center gap-1.5 transition text-[11px]"
-          >
-            {copiedToken ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
-                <span className="text-emerald-400 font-bold">Скопировано!</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Скопировать токен</span>
-              </>
-            )}
-          </button>
         </div>
       </div>
 
@@ -1119,6 +1216,169 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
           </span>
         </div>
       </div>
+
+      {/* Littlepip Telegram topic permissions */}
+      <section className="p-5 rounded-3xl bg-zinc-950 border border-cyan-900/60 space-y-4">
+        <div>
+          <h3 className="text-sm font-bold text-cyan-200">Вкладки Telegram — доступ Литлпип</h3>
+          <p className="mt-1 text-xs text-zinc-400">
+            Новые вкладки по умолчанию доступны только для чтения. Добавьте ID/ссылку существующей вкладки, чтобы выбрать режим.
+          </p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            value={littlepipTopicInput}
+            onChange={event => setLittlepipTopicInput(event.target.value)}
+            placeholder="ID или ссылка на существующий топик Telegram"
+            className="flex-1 px-3 py-2 bg-zinc-900 border border-zinc-700 rounded-xl text-xs text-white"
+          />
+          <select
+            value={littlepipTopicPermission}
+            onChange={event => setLittlepipTopicPermission(event.target.value as 'read_write' | 'read_only' | 'blocked')}
+            className="px-3 py-2 bg-zinc-900 border border-zinc-700 rounded-xl text-xs text-white"
+          >
+            <option value="blocked">Запретить</option>
+            <option value="read_only">Разрешить читать и запоминать</option>
+            <option value="read_write">Разрешить отвечать</option>
+          </select>
+          <button
+            onClick={handleAddLittlepipTopic}
+            disabled={!littlepipTopicInput.trim()}
+            className="px-4 py-2 bg-cyan-700 hover:bg-cyan-600 disabled:opacity-40 rounded-xl text-xs font-bold text-white"
+          >
+            Добавить вкладку
+          </button>
+        </div>
+        {Object.keys(littlepipTopics).length > 0 && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {Object.entries(littlepipTopics).map(([id, topic]) => (
+              <label key={id} className="flex items-center justify-between gap-3 p-3 bg-zinc-900 rounded-xl text-xs">
+                <span className="min-w-0">
+                  <span className="block truncate text-zinc-100">{topic.title || `Топик #${id}`}</span>
+                  <span className="text-zinc-500">ID: {topic.threadId || id}</span>
+                </span>
+                <select
+                  value={topic.permission}
+                  onChange={event => saveLittlepipTopicPermission(
+                    topic.threadId || id,
+                    event.target.value as 'read_write' | 'read_only' | 'blocked',
+                    topic.title
+                  ).catch(error => setLittlepipTopicNotice(error.message || 'Ошибка сохранения'))}
+                  className="shrink-0 px-2 py-1 bg-zinc-950 border border-zinc-700 rounded-lg text-zinc-100"
+                >
+                  <option value="blocked">Запретить</option>
+                  <option value="read_only">Читать</option>
+                  <option value="read_write">Отвечать</option>
+                </select>
+              </label>
+            ))}
+          </div>
+        )}
+        {littlepipTopicNotice && <p className="text-xs text-cyan-300">{littlepipTopicNotice}</p>}
+      </section>
+
+      <section className="p-5 rounded-3xl bg-zinc-950 border border-zinc-800 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-bold text-zinc-100">Память Литлпип</h3>
+            <p className="mt-1 text-xs text-zinc-400">Просматривайте и редактируйте сохранённые факты из выбранной вкладки.</p>
+          </div>
+          <select
+            value={littlepipMemoryTopic}
+            onChange={event => setLittlepipMemoryTopic(event.target.value)}
+            className="px-3 py-2 bg-zinc-900 border border-zinc-700 rounded-xl text-xs text-white"
+          >
+            <option value="all">Все вкладки</option>
+            {Array.from(new Map([
+              ...littlepipMemories.map(item => [
+                String(item.topicId),
+                item.topicTitle || `Топик #${item.topicId}`
+              ] as const),
+              ...littlepipDialogues.map(item => [
+                String(item.threadId),
+                `Топик #${item.threadId}`
+              ] as const)
+            ]).entries()).map(([topicId, title]) => (
+              <option key={topicId} value={topicId}>{title}</option>
+            ))}
+          </select>
+        </div>
+        <div className="max-h-96 overflow-y-auto space-y-2 pr-1">
+          {littlepipMemories
+            .filter(item => littlepipMemoryTopic === 'all' || String(item.topicId) === littlepipMemoryTopic)
+            .slice(0, 50)
+            .map(item => (
+              <div key={item.id} className="p-3 bg-zinc-900 rounded-xl space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[10px] text-zinc-400">
+                  <span className="truncate">{item.topicTitle} · {item.author}</span>
+                  <span className="shrink-0">{new Date(item.timestamp).toLocaleDateString()}</span>
+                </div>
+                <textarea
+                  value={item.content}
+                  onChange={event => setLittlepipMemories(previous => previous.map(entry =>
+                    entry.id === item.id ? { ...entry, content: event.target.value } : entry
+                  ))}
+                  rows={2}
+                  maxLength={4000}
+                  className="w-full resize-y px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-zinc-200"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    onClick={() => deleteLittlepipMemory(item.id)}
+                    className="px-3 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-200 text-[10px]"
+                  >
+                    Удалить
+                  </button>
+                  <button
+                    onClick={() => saveLittlepipMemory(item)}
+                    className="px-3 py-1.5 rounded-lg bg-cyan-800 hover:bg-cyan-700 text-white text-[10px]"
+                  >
+                    Сохранить правку
+                  </button>
+                </div>
+              </div>
+            ))}
+          {littlepipMemories.length === 0 && (
+            <p className="py-4 text-center text-xs text-zinc-500">Память пока пуста.</p>
+          )}
+        </div>
+        <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+          <h4 className="text-xs font-bold text-zinc-300">Недавние сообщения из вкладки</h4>
+          {littlepipDialogues
+            .filter(message => littlepipMemoryTopic === 'all' || String(message.threadId) === littlepipMemoryTopic)
+            .slice(-50)
+            .reverse()
+            .map((message, index) => (
+              <div key={message.id || `${message.threadId}-${message.timestamp}-${index}`} className="p-3 bg-zinc-900 rounded-xl space-y-2">
+                <div className="text-[10px] text-zinc-400">{message.username} · {new Date(message.timestamp).toLocaleString()}</div>
+                <textarea
+                  value={message.text}
+                  readOnly={!message.id}
+                  onChange={event => setLittlepipDialogues(previous => previous.map(entry =>
+                    entry.id === message.id ? { ...entry, text: event.target.value } : entry
+                  ))}
+                  rows={2}
+                  maxLength={4000}
+                  className="w-full resize-y px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-zinc-200"
+                />
+                {message.id && (
+                  <div className="flex justify-end">
+                    <button
+                      onClick={() => saveLittlepipDialogue(message)}
+                      className="px-3 py-1.5 rounded-lg bg-cyan-800 hover:bg-cyan-700 text-white text-[10px]"
+                    >
+                      Сохранить правку
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          {littlepipDialogues.length === 0 && (
+            <p className="py-3 text-center text-xs text-zinc-500">Недавних сообщений нет.</p>
+          )}
+        </div>
+        {littlepipMemoryNotice && <p className="text-xs text-cyan-300">{littlepipMemoryNotice}</p>}
+      </section>
 
       {/* 5. Telegram Chat Simulator */}
       <div className="rounded-3xl bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden flex flex-col">
