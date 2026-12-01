@@ -14,7 +14,7 @@
  * - Защита от зацикливания между ботами (anti-loop guard)
  */
 
-import { GoogleGenAI } from '@google/genai';
+import { generateGeminiText, hasGeminiKey } from './geminiClient';
 import { getBlackjackSystemPrompt } from './blackjackDossier';
 import {
   loadBlackjackConfig,
@@ -41,7 +41,6 @@ import { fetchBlackjackWikiDossier } from './projectHorizonsWiki';
 import { getBlackjackMemoryContextForPrompt } from './blackjackMemory';
 
 export const BLACKJACK_GEMINI_MODEL = 'gemini-3.8-flash';
-export const BLACKJACK_GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest'];
 
 // Anti-loop trigger flag
 let lastInterBotTriggerTime = 0;
@@ -338,20 +337,17 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
     // If ordinary player tries to command moderation: brush them off in character!
     if (!isAdmin) {
       try {
-        const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-        if (apiKey) {
-          const ai = new GoogleGenAI({ apiKey });
+        if (hasGeminiKey()) {
           const brushOffPrompt = `Пользователь ${senderDisplayName || senderUsername} (обычный игрок пустоши без прав шерифа) пытается скомандовать тебе применить наказание: "${text}".
 Ответь ему кратко (1-2 предложения) в своем фирменном характере сурового офицера СБ Стойла 99 Блэкджек (Project Horizons).
 Осади его, отмахнись от его команды, скажи что ты подчиняешься только шерифам поселения (@админам), а не обычным сталкерам, и чтобы не смел тобой командовать. Нахально, саркастично, жестко.`;
-          const resp = await ai.models.generateContent({
-            model: BLACKJACK_GEMINI_MODEL,
-            contents: brushOffPrompt,
-            config: {
-              systemInstruction: getBlackjackSystemPrompt(),
-              temperature: 0.8,
-              maxOutputTokens: 150
-            }
+          const resp = await generateGeminiText({
+            source: 'Blackjack',
+            systemInstruction: getBlackjackSystemPrompt(),
+            prompt: brushOffPrompt,
+            temperature: 0.8,
+            maxOutputTokens: 150,
+            timeoutMs: 15000
           });
           if (resp.text?.trim()) {
             return {
@@ -403,21 +399,18 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
 
       // Dynamic report generation via Gemini
       try {
-        const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-        if (apiKey) {
-          const ai = new GoogleGenAI({ apiKey });
+        if (hasGeminiKey()) {
           const repPrompt = `Шериф ${adminTag} отдал приказ замутить нарушителя ${target} на ${dur} минут по причине: "${reason}".
 Срок мута: до ${expTime}.
 Напиши короткий (2 предложения) сочный и атмосферный рапорт от лица офицера безопасности Стойла 99 Блэкджек (Project Horizons):
 Подтверди исполнение, упомяни ${target}, срок (${dur} мин) и причину, используя атмосферу пустошей (карцер, наручники, дробовик, Pip-Buck, изолятор Стойла 99).`;
-          const resp = await ai.models.generateContent({
-            model: BLACKJACK_GEMINI_MODEL,
-            contents: repPrompt,
-            config: {
-              systemInstruction: getBlackjackSystemPrompt(),
-              temperature: 0.75,
-              maxOutputTokens: 180
-            }
+          const resp = await generateGeminiText({
+            source: 'Blackjack',
+            systemInstruction: getBlackjackSystemPrompt(),
+            prompt: repPrompt,
+            temperature: 0.75,
+            maxOutputTokens: 180,
+            timeoutMs: 15000
           });
           if (resp.text?.trim()) {
             return {
@@ -525,9 +518,7 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
   }
 
   try {
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (apiKey) {
-      const ai = new GoogleGenAI({ apiKey });
+    if (hasGeminiKey()) {
       const memoryContext = getBlackjackMemoryContextForPrompt();
       const prompt = buildBlackjackPrompt(
         text,
@@ -535,35 +526,15 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
         conversationHistory,
         memoryContext
       );
-
-      for (const model of [BLACKJACK_GEMINI_MODEL, ...BLACKJACK_GEMINI_FALLBACK_MODELS]) {
-        let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
-        try {
-          const timeoutPromise = new Promise<never>((_, reject) => {
-            timeoutHandle = setTimeout(() => reject(new Error('Blackjack timeout')), 7000);
-          });
-          const response = await Promise.race([
-            ai.models.generateContent({
-              model,
-              contents: prompt,
-              config: {
-                systemInstruction: getBlackjackSystemPrompt(),
-                temperature: 0.7,
-                maxOutputTokens: 350
-              }
-            }),
-            timeoutPromise
-          ]);
-
-          if (response.text && response.text.trim()) {
-            return { replyText: response.text.trim(), actionTaken: 'chat_ai' };
-          }
-        } catch (mErr: any) {
-          console.warn(`[Blackjack AI] Model ${model} failed, trying next fallback:`, mErr?.message || mErr);
-        } finally {
-          if (timeoutHandle) clearTimeout(timeoutHandle);
-        }
-      }
+      const { text: replyText } = await generateGeminiText({
+        source: 'Blackjack',
+        systemInstruction: getBlackjackSystemPrompt(),
+        prompt,
+        temperature: 0.7,
+        maxOutputTokens: 350,
+        timeoutMs: 15000
+      });
+      return { replyText, actionTaken: 'chat_ai' };
     }
   } catch (err) {
     console.warn('Blackjack Gemini call failed, using dynamic lore fallback:', err);

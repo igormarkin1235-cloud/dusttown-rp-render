@@ -17,7 +17,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { GoogleGenAI } from '@google/genai';
+import { generateGeminiText, hasGeminiKey } from './geminiClient';
 import {
   FALLOUT_EQUISTRIA_FORUM_URL,
   LITTLEPIP_FANDOM_PAGE_URL,
@@ -63,10 +63,6 @@ import {
 
 // Стабильный стек моделей
 export const LITTLEPIP_GEMINI_MODEL = 'gemini-3.8-flash';
-const LITTLEPIP_GEMINI_FALLBACK_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-flash-latest'
-];
 
 // ==========================================
 // 1. ТИПЫ И ИНТЕРФЕЙСЫ
@@ -334,45 +330,15 @@ ${isSupport ? `
 // ==========================================
 
 async function generateGeminiReply(systemInstruction: string, prompt: string): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured');
-
-  const client = new GoogleGenAI({ apiKey });
-  let lastError: unknown;
-
-  for (const model of [LITTLEPIP_GEMINI_MODEL, ...LITTLEPIP_GEMINI_FALLBACK_MODELS]) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      let timeoutId: ReturnType<typeof setTimeout> | undefined;
-      try {
-        const response = await Promise.race([
-          client.models.generateContent({
-            model,
-            contents: prompt,
-            config: {
-              systemInstruction,
-              temperature: 0.84,
-              topP: 0.92
-            }
-          }),
-          new Promise<never>((_, reject) => {
-            timeoutId = setTimeout(() => reject(new Error('Littlepip generation timeout')), 7000);
-          })
-        ]);
-
-        const answer = response.text?.trim();
-        if (answer) {
-          return answer;
-        }
-      } catch (error: any) {
-        lastError = error;
-        await new Promise(resolve => setTimeout(resolve, 350));
-      } finally {
-        if (timeoutId) clearTimeout(timeoutId);
-      }
-    }
-  }
-
-  throw new Error('All configured Gemini models failed', { cause: lastError });
+  const { text } = await generateGeminiText({
+    source: 'Littlepip',
+    systemInstruction,
+    prompt,
+    temperature: 0.84,
+    topP: 0.92,
+    timeoutMs: 15000
+  });
+  return text;
 }
 
 // Построение промпта с репутацией, мемами и анти-зацикливанием
@@ -459,8 +425,7 @@ export async function generateLittlepipText(
   availableMemes: LittlepipMeme[] = [],
   userId: string | number = 0
 ): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey) return generateLocalLittlepipReply(cleanText, username, mode, conversationHistory, isSenderAdmin || isSenderOwner, userId);
+  if (!hasGeminiKey()) return generateLocalLittlepipReply(cleanText, username, mode, conversationHistory, isSenderAdmin || isSenderOwner, userId);
 
   const systemInstruction = buildSystemPrompt(mode);
   try {
@@ -485,7 +450,7 @@ export async function generateLittlepipText(
 
     return await generateGeminiReply(systemInstruction, promptText);
   } catch (error) {
-    console.warn('[Littlepip AI] Gemini недоступен, включён автономный сталкерский режим:', error);
+    console.warn('[Littlepip AI] Gemini недоступен, включён автономный сталкерский режим:', (error as any)?.message || error);
     return generateLocalLittlepipReply(cleanText, username, mode, conversationHistory, isSenderAdmin || isSenderOwner, userId);
   }
 }
@@ -832,7 +797,7 @@ export async function handleLittlepipUpdate(
     const statusText = `📊 **Статус Литлпип:**\n\n` +
       `• Активность: ${binding?.isActive ? '🟢 В сети и слушает эфир' : '⚪ В спящем режиме'}\n` +
       `• Режим: **${binding?.mode === 'support' ? 'Техподдержка 🛠️' : 'Диалог 💬'}**\n` +
-      `• ИИ-модель: \`${process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY ? LITTLEPIP_GEMINI_MODEL : 'встроенный сталкерский режим'}\`\n` +
+      `• ИИ-модель: \`${hasGeminiKey() ? LITTLEPIP_GEMINI_MODEL : 'встроенный сталкерский режим'}\`\n` +
       `• Досье Fandom: [Открыть статью о Литлпип](${LITTLEPIP_FANDOM_PAGE_URL})\n` +
       `• Твоя репутация: \`/pip_rep\``;
 
