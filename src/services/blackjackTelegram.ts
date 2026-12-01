@@ -10,7 +10,7 @@ import {
   parseBlackjackTopicLink,
   isAuthorizedBlackjackAdmin
 } from './blackjackConfig';
-import { handleBlackjackMessage, hasBlackjackMention, isModerationCommand } from './blackjackAgent';
+import { handleBlackjackMessage, hasBlackjackMention, hasPendingBlackjackReason, isModerationCommand } from './blackjackAgent';
 import { executeTelegramModerationAction } from './blackjackModeration';
 import { serverLog, describeTelegramUpdate } from './serverLog';
 import {
@@ -523,14 +523,16 @@ async function processBlackjackUpdate(
   const isDirect = msg.chat.type === 'private';
   const isReplyToBlackjack = Boolean(
     msg.reply_to_message?.from?.id === blackjackBotInfo?.id ||
+    (blackjackBotInfo?.username && msg.reply_to_message?.from?.username?.toLowerCase() === String(blackjackBotInfo.username).toLowerCase()) ||
     msg.reply_to_message?.from?.username?.toLowerCase() === 'bleckjek_bot' ||
     msg.reply_to_message?.from?.username?.toLowerCase() === 'blackjack_bot' ||
     msg.reply_to_message?.from?.first_name?.toLowerCase().includes('блэкджек')
   );
   const isMentioned = hasBlackjackMention(text) || isModerationCommand(text);
   const isPipAlert = text.includes('🚨 @Blackjack') || text.includes('🚨 @Bleckjek_bot');
+  const isPendingReason = hasPendingBlackjackReason(chatId, String(user.id));
 
-  if (!isDirect && !isReplyToBlackjack && !isMentioned && !isPipAlert) {
+  if (!isDirect && !isReplyToBlackjack && !isMentioned && !isPipAlert && !isPendingReason) {
     return;
   }
 
@@ -580,7 +582,8 @@ async function processBlackjackUpdate(
 
       // Attempt to resolve target numeric user ID
       const targetTag = (result as any).moderationRecord?.targetUser || replyTargetUsername || '';
-      let targetNumericId = replyTargetUserId || resolveNumericTelegramId(targetTag);
+      const pendingTargetId = result.targetUserId ? Number(result.targetUserId) : undefined;
+      let targetNumericId = pendingTargetId || replyTargetUserId || resolveNumericTelegramId(targetTag);
 
       if (!targetNumericId && targetTag && resolveUserId) {
         const resolved = resolveUserId(targetTag);

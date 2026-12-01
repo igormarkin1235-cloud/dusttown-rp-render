@@ -250,18 +250,8 @@ export function checkBlackjackTopicPermission(topicId?: string | number | null):
     };
   }
 
-  const explicitlyAllowed = cfg.allowedTopicIds.some(id => id.toLowerCase() === topicStr);
-  if (!explicitlyAllowed && /^\d+$/.test(topicStr)) {
-    const result = setBlackjackTopic(topicStr, 'read_only');
-    return {
-      canReply: false,
-      canObserve: true,
-      reason: 'Новый топик добавлен в режим чтения. Разрешите ответы в панели управления, если это нужно.',
-      topicTitle: result.topic?.title || `Топик #${topicStr}`,
-      permission: 'read_only'
-    };
-  }
-
+  // Unknown topics: Blackjack answers when she is addressed. Admins can switch a topic to
+  // read-only or blocked with /bj_read, /bj_block or in the Mini App panel.
   return { canReply: true, canObserve: true, permission: 'read_write' };
 }
 

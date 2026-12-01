@@ -130,7 +130,7 @@ export function parseModerationIntent(text: string): BlackjackCommandParseResult
     if (smartMatch) {
       reason = smartMatch[1].trim();
     } else {
-      const reasonMatch = clean.match(/(?:по причине|причина|из-за|за|потому что)\s*[:\-—]?\s*(.+?)(?:\s*(?:на\s+\d+|на\s+минут|$))/iu);
+      const reasonMatch = clean.match(/(?:^|[\s,])(?:по причине|причина|из-за|за|потому что)(?:\s*[:\-—]\s*|\s+)(.+?)(?:\s+на\s+\d+\s*\S*|\s+на\s+час\S*)?\s*$/iu);
       if (reasonMatch) reason = reasonMatch[1].trim();
     }
 
@@ -139,8 +139,9 @@ export function parseModerationIntent(text: string): BlackjackCommandParseResult
       action: 'mute',
       targetUser,
       durationMinutes,
-      reason: reason || 'Нарушение правил общения',
-      needsReasonPrompt: false
+      reason,
+      // Blackjack always asks the admin why before she mutes someone.
+      needsReasonPrompt: !reason
     };
   }
 
@@ -204,6 +205,39 @@ export function parseModerationIntent(text: string): BlackjackCommandParseResult
   return { isBlackjackTrigger: true, action: 'chat' };
 }
 
+/** Moderation waiting for the admin to name a reason ("За что, шериф?"). */
+interface PendingModeration {
+  action: BlackjackCommandParseResult['action'];
+  targetUser: string;
+  targetUserId?: number | string;
+  durationMinutes?: number;
+  expiresAt: number;
+}
+const pendingModeration = new Map<string, PendingModeration>();
+const PENDING_TTL_MS = 5 * 60 * 1000;
+
+function pendingKey(chatId: unknown, senderId: unknown): string {
+  return `${chatId ?? 'dm'}:${senderId ?? '?'}`;
+}
+
+/** True when Blackjack is waiting for this admin to answer with a reason. */
+export function hasPendingBlackjackReason(chatId: unknown, senderId: unknown): boolean {
+  const pending = pendingModeration.get(pendingKey(chatId, senderId));
+  return Boolean(pending && pending.expiresAt > Date.now());
+}
+
+export function formatMoscowTime(timestamp: number | string): string {
+  return new Date(timestamp).toLocaleString('ru-RU', {
+    timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+  }) + ' МСК';
+}
+
+function formatDuration(minutes: number): string {
+  if (minutes % 1440 === 0) return `${minutes / 1440} д.`;
+  if (minutes % 60 === 0) return `${minutes / 60} ч.`;
+  return `${minutes} мин.`;
+}
+
 export interface BlackjackMessageParams {
   text: string;
   senderUsername: string;
@@ -243,6 +277,7 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
   actionTaken?: string;
   moderationRecord?: any;
   interBotTrigger?: string;
+  targetUserId?: number | string;
 }> {
   const {
     text,
@@ -270,6 +305,26 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
     Boolean(senderId && adminsList && adminsList.some(a => a.toLowerCase() === String(senderId)))
   );
   const intent = parseModerationIntent(text);
+  let targetUserIdOverride: number | string | undefined;
+
+  // Answer to "За что, шериф?": this message is the reason for the pending mute/unmute.
+  const pKey = pendingKey(chatId, senderId);
+  const pending = pendingModeration.get(pKey);
+  if (pending && pending.expiresAt > Date.now() && isAdmin && (intent.action === 'chat' || !intent.isBlackjackTrigger)) {
+    pendingModeration.delete(pKey);
+    if (/^(?:отмена|отбой|не надо|забей|cancel)(?=$|[\s.,!])/iu.test(text.trim())) {
+      return { replyText: `🃏 Отбой, шериф. ${pending.targetUser} сегодня везёт — дробовик остаётся в кобуре.` };
+    }
+    intent.isBlackjackTrigger = true;
+    intent.action = pending.action;
+    intent.targetUser = pending.targetUser;
+    intent.durationMinutes = pending.durationMinutes;
+    intent.reason = text.trim().replace(/^(?:блэкджек|джеки)[,\s]*/iu, '').replace(/^(?:за|по причине|причина)\s*[:\-—]?\s*/iu, '').trim() || text.trim();
+    intent.needsReasonPrompt = false;
+    targetUserIdOverride = pending.targetUserId;
+  } else if (pending && pending.expiresAt <= Date.now()) {
+    pendingModeration.delete(pKey);
+  }
 
   // If command was sent in reply to another user, adopt the replied user as target!
   if (!intent.targetUser && replyTargetUsername) {
@@ -381,12 +436,28 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
 
     // Checking if reason is missing for unmute / unban
     if (intent.needsReasonPrompt) {
+      pendingModeration.set(pKey, {
+        action: intent.action,
+        targetUser: intent.targetUser,
+        targetUserId: replyTargetUserId,
+        durationMinutes: intent.durationMinutes,
+        expiresAt: Date.now() + PENDING_TTL_MS
+      });
+      const asks = intent.action === 'mute'
+        ? [
+          `🔫 Ствол заряжен, шериф. Только скажи — за что затыкаем ${intent.targetUser}? Без причины в журнал не пишу.`,
+          `🃏 Наручники уже в копыте. За что ${intent.targetUser} отправляется в тишину? Напиши причину одним сообщением.`,
+          `📋 Протокол СБ, шериф: сначала причина, потом карцер. За что мутим ${intent.targetUser}?`
+        ]
+        : [
+          `📋 Амнистия для ${intent.targetUser}? Ладно. Причину назови, шериф, — я всё пишу в журнал.`,
+          `🔑 Ключ от камеры ${intent.targetUser} у меня. За что выпускаем? Напиши причину.`
+        ];
       return {
-        replyText: `⚠️ **Шериф, стоп! А по какой причине амнистия?**\n` +
-          `Я не снимаю наказания без записи в журнале. Напиши: «Блэкджек, сними мут с ${intent.targetUser} по причине [твоя причина]», и я сразу открою камеру.`
+        replyText: `${asks[Math.floor(Math.random() * asks.length)]}\n_(ответь причиной в течение 5 минут или напиши «отмена»)_`,
+        actionTaken: 'ask_reason'
       };
     }
-
     const adminTag = senderUsername || '@Admin';
     const target = intent.targetUser;
     const reason = intent.reason || 'Распоряжение дежурного администратора';
@@ -395,55 +466,57 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
       const dur = intent.durationMinutes || 10;
       const muteRec = issueMute(target, adminTag, reason, dur);
       recordBlackjackInfraction(target, target, 'mute');
-      const expTime = new Date(muteRec.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const card =
+        `🔇 **МУТ ВЫДАН**\n` +
+        `👤 Нарушитель: ${target}\n` +
+        `👮 Выдал: ${adminTag}\n` +
+        `📋 Причина: ${reason}\n` +
+        `⏱ Срок: ${formatDuration(dur)}\n` +
+        `🕐 Выдан: ${formatMoscowTime(Date.now())}\n` +
+        `🔓 До: ${formatMoscowTime(muteRec.expiresAt)}`;
 
-      // Dynamic report generation via Gemini
+      let joke = '';
       try {
         if (hasGeminiKey()) {
-          const repPrompt = `Шериф ${adminTag} отдал приказ замутить нарушителя ${target} на ${dur} минут по причине: "${reason}".
-Срок мута: до ${expTime}.
-Напиши короткий (2 предложения) сочный и атмосферный рапорт от лица офицера безопасности Стойла 99 Блэкджек (Project Horizons):
-Подтверди исполнение, упомяни ${target}, срок (${dur} мин) и причину, используя атмосферу пустошей (карцер, наручники, дробовик, Pip-Buck, изолятор Стойла 99).`;
           const resp = await generateGeminiText({
             source: 'Blackjack',
             systemInstruction: getBlackjackSystemPrompt(),
-            prompt: repPrompt,
-            temperature: 0.75,
-            maxOutputTokens: 180,
+            prompt: `Ты только что по приказу шерифа ${adminTag} заткнула ${target} на ${formatDuration(dur)}. Причина: "${reason}".
+Выдай ОДНУ короткую дерзкую фразу (до 20 слов) — как вышибала, который с удовольствием захлопнул рот нарушителю. Стёб и чёрный юмор пустошей, можно грубовато и крепкое словцо, но без оскорблений по внешности, нации и т.п. Обратись к ${target} напрямую. Без кавычек, без списка, без повторения причины и срока.
+Примеры тона: «Завалила ебало непослушному мальчику», «Тссс, ${target}. Взрослые разговаривают», «Всё, говорилка на подзарядке».`,
+            temperature: 0.95,
+            maxOutputTokens: 80,
             timeoutMs: 6000
           });
-          if (resp.text?.trim()) {
-            return {
-              replyText: `🔇 ${resp.text.trim()}\n\n📋 **Запись в рапорте СБ:** ${reason} | До ${expTime}`,
-              actionTaken: 'mute',
-              moderationRecord: muteRec
-            };
-          }
+          joke = resp.text.trim().split('\n')[0].replace(/^["«]|["»]$/g, '');
         }
       } catch (_) {}
-
-      const muteResponses = [
-        `🔇 **Принято, шериф!** Защёлкнула наручники на ${target}. Пасть запечатана на ${dur} мин (до ${expTime}).\n📋 **Причина в рапорте:** ${reason}\n_Пусть посидит в тёмном карцере Стойла 99, остынет и послушает тишину в эфире._`,
-        `🔒 **Исполнено!** Нарушитель ${target} изолирован от радиоэфира на ${dur} мин (до ${expTime}).\n📋 **Основание:** ${reason}\n_Оружие сдано на склад, передатчик заглушен. Ни пикнет, пока таймер не оттикает._`,
-        `💥 **Есть, шериф!** Выбила предохранитель у ${target}. Мут на ${dur} мин (до ${expTime}).\n📋 **Запись в журнале СБ:** ${reason}\n_Сидит в изоляторе под прицелом турелей Стойла 99._`,
-        `⛔ **Наручники на копытах!** ${target} отправлен в режим тишины на ${dur} мин (до ${expTime}).\n📋 **Причина:** ${reason}\n_Будет думать над своими словами, пока шерифы не решат иначе._`
-      ];
-      const replyText = muteResponses[Math.floor(Math.random() * muteResponses.length)];
+      if (!joke) {
+        const jokes = [
+          `Тссс, ${target}. Взрослые разговаривают.`,
+          `Всё, ${target}, говорилка на подзарядке.`,
+          `Завалила ебало непослушному мальчику. Следующий?`,
+          `${target}, посиди в карцере, подумай о жизни. Дробовик посторожит.`,
+          `Микрофон ${target} отправлен на переплавку. Временно.`
+        ];
+        joke = jokes[Math.floor(Math.random() * jokes.length)];
+      }
       return {
-        replyText,
+        replyText: `💥 ${joke}\n\n${card}`,
         actionTaken: 'mute',
-        moderationRecord: muteRec
+        moderationRecord: muteRec,
+        targetUserId: targetUserIdOverride
       };
     }
 
     if (intent.action === 'unmute') {
       const res = revokeMute(target, adminTag, reason);
       return {
-        replyText: `🔊 **Наручники сняты.** Мут с ${target} аннулирован по приказу шерифа.\n` +
-          `📋 **Причина амнистии:** ${reason}\n` +
-          `_Смотри у меня, ${target}, второй раз картечь дважды просить не будет._`,
+        replyText: `🔊 Ладно, ${target}, рот разблокирован. Не заставляй меня снова доставать наручники.\n\n` +
+          `🔊 **МУТ СНЯТ**\n👤 Кому: ${target}\n👮 Снял: ${adminTag}\n📋 Причина: ${reason}\n🕐 Когда: ${formatMoscowTime(Date.now())}`,
         actionTaken: 'unmute',
-        moderationRecord: res.record
+        moderationRecord: res.record,
+        targetUserId: targetUserIdOverride
       };
     }
 
