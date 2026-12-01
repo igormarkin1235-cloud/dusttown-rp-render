@@ -7,7 +7,8 @@
 const SECRET_PATTERNS: RegExp[] = [
   /\d{6,}:[A-Za-z0-9_-]{30,}/g, // Telegram bot token
   /AIza[0-9A-Za-z_-]{30,}/g, // Google API key (classic)
-  /AQ\.[0-9A-Za-z_.-]{20,}/g // Google API key (new format)
+  /AQ\.[0-9A-Za-z_.-]{20,}/g, // Google API key (new format)
+  /\b(?:gsk|csk|sk-or-v1|sk|ghp|github_pat)[-_][A-Za-z0-9_-]{20,}/g // Groq, Cerebras, OpenRouter, OpenAI-style, GitHub tokens
 ];
 
 export function redactSecrets(text: string): string {
@@ -49,7 +50,8 @@ export function describeTelegramUpdate(update: any): string {
 export function logEnvironmentSummary(): void {
   const names = [
     'NODE_ENV', 'RENDER', 'TELEGRAM_BOT_TOKEN', 'BLACKJACK_TELEGRAM_BOT_TOKEN', 'BOT_CONTROL_ADMIN_IDS',
-    'TELEGRAM_GROUP_ID', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'YOUTUBE_API_KEY',
+    'TELEGRAM_GROUP_ID', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEYS', 'GROQ_API_KEY', 'CEREBRAS_API_KEY',
+    'OPENROUTER_API_KEY', 'MISTRAL_API_KEY', 'GITHUB_MODELS_TOKEN', 'CUSTOM_AI_API_KEY', 'YOUTUBE_API_KEY',
     'FIREBASE_SERVICE_ACCOUNT_JSON', 'FIREBASE_STORAGE_BUCKET', 'APP_URL', 'DISABLE_TELEGRAM_POLLING'
   ];
   const summary = names.map(name => {

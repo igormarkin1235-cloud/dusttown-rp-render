@@ -86,6 +86,7 @@ import {
 import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth';
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
+import { BotStateSync } from './src/services/botStateSync';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -134,6 +135,21 @@ function withoutTelegramBotToken<T extends { telegramBotToken?: unknown }>(confi
 const DATA_FILE = path.join(__dirname, '.dusttown_data.json');
 const BACKUP_FILE = path.join(__dirname, 'backup_seed_data.json');
 const firebaseCloudStore = new FirebaseCloudStore();
+let botStateSync: BotStateSync | null = null;
+
+// Render sends SIGTERM before stopping/redeploying the container: save the last
+// changes to Firebase so nothing typed in the final seconds is lost.
+let shuttingDown = false;
+process.on('SIGTERM', () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('[Shutdown] SIGTERM received, flushing state to Firebase…');
+  const flushes = [botStateSync?.flush(), cloudSaveQueue].filter(Boolean) as Promise<unknown>[];
+  Promise.race([
+    Promise.allSettled(flushes),
+    new Promise(resolve => setTimeout(resolve, 20000))
+  ]).finally(() => process.exit(0));
+});
 const firebaseConfigured = Boolean(
   process.env.FIREBASE_SERVICE_ACCOUNT_JSON ||
   process.env.FIREBASE_SERVICE_ACCOUNT ||
@@ -587,6 +603,13 @@ async function initializeFirebasePersistence() {
   try {
     firebaseConnected = await firebaseCloudStore.connect();
     if (!firebaseConnected) return;
+
+    const botFiles = firebaseCloudStore.botFilesCollection();
+    if (botFiles) {
+      botStateSync = new BotStateSync(botFiles as any);
+      await botStateSync.restore();
+      botStateSync.start();
+    }
 
     const localState = getOrInitData();
     const [cloudState, cloudChat] = await Promise.all([

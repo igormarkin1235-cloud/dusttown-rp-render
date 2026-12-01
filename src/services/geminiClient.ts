@@ -10,6 +10,7 @@
  */
 import { GoogleGenAI } from '@google/genai';
 import { serverLog } from './serverLog';
+import { generateWithFallbackProviders, getConfiguredProviders, resetProviderCooldowns } from './aiProviders';
 
 // Fastest reliable model first. Measured on the free tier (Dec 2026): gemini-2.5-flash
 // with thinking off answers in ~0.6-1s and keeps the character from the system prompt,
@@ -53,8 +54,9 @@ export function getGeminiModels(env: NodeJS.ProcessEnv = process.env): string[] 
   return custom.length ? custom : DEFAULT_GEMINI_MODELS;
 }
 
+/** True when at least one AI backend (Gemini or another provider) is configured. */
 export function hasGeminiKey(): boolean {
-  return getGeminiApiKeys().length > 0;
+  return getGeminiApiKeys().length > 0 || getConfiguredProviders().length > 0;
 }
 
 function keyLabel(key: string, index: number): string {
@@ -94,23 +96,30 @@ export interface GeminiTextRequest {
   totalBudgetMs?: number;
 }
 
+/**
+ * Generates text with every configured AI: Gemini (all keys × models) first, then
+ * Groq / Cerebras / OpenRouter / Mistral / GitHub Models / custom, whichever keys exist.
+ */
 export async function generateGeminiText(request: GeminiTextRequest): Promise<{ text: string; model: string }> {
   const keys = getGeminiApiKeys();
-  if (!keys.length) throw new Error('GEMINI_API_KEY is not configured');
-  const models = getGeminiModels();
+  const hasOthers = getConfiguredProviders().length > 0;
+  if (!keys.length && !hasOthers) throw new Error('No AI key configured (GEMINI_API_KEY, GROQ_API_KEY, …)');
+  const models = keys.length ? getGeminiModels() : [];
   const failures: string[] = [];
   let lastError: unknown;
 
   const startedAt = Date.now();
-  const totalBudget = request.totalBudgetMs ?? DEFAULT_TOTAL_BUDGET_MS;
+  const totalBudget = request.totalBudgetMs ?? (hasOthers ? DEFAULT_TOTAL_BUDGET_MS + 8000 : DEFAULT_TOTAL_BUDGET_MS);
+  // Leave room for the other providers when Gemini is slow.
+  const geminiBudget = hasOthers ? Math.min(totalBudget - 7000, 12000) : totalBudget;
 
   for (const model of models) {
     if ((modelCooldownUntil.get(model) || 0) > Date.now()) continue;
 
     for (let index = 0; index < keys.length; index++) {
-      const remaining = totalBudget - (Date.now() - startedAt);
+      const remaining = geminiBudget - (Date.now() - startedAt);
       if (remaining < 1500) {
-        failures.push(`time budget ${totalBudget}ms spent`);
+        failures.push(`Gemini time budget ${geminiBudget}ms spent`);
         break;
       }
       const key = keys[index];
@@ -187,6 +196,19 @@ export async function generateGeminiText(request: GeminiTextRequest): Promise<{ 
     }
   }
 
+  if (hasOthers) {
+    const other = await generateWithFallbackProviders({
+      source: request.source,
+      systemInstruction: request.systemInstruction,
+      prompt: request.prompt,
+      temperature: request.temperature,
+      topP: request.topP,
+      maxOutputTokens: request.maxOutputTokens,
+      timeoutMs: request.timeoutMs ?? DEFAULT_ATTEMPT_TIMEOUT_MS
+    }, startedAt + totalBudget, failures);
+    if (other) return other;
+  }
+
   const summary = failures.length ? failures.join('; ') : 'all models are cooling down after quota errors';
   serverLog(request.source, 'error', `All Gemini models failed: ${summary}`);
   throw new Error(`All configured Gemini models failed: ${summary}`, { cause: lastError });
@@ -198,4 +220,5 @@ export function resetGeminiCooldowns(): void {
   modelCooldownUntil.clear();
   modelsWithoutThinkingConfig.clear();
   clients.clear();
+  resetProviderCooldowns();
 }

@@ -200,6 +200,11 @@ export class FirebaseCloudStore {
     }
   }
 
+  /** Document holder for small bot state files (configs, memory, reputation). */
+  botFilesCollection(): FirebaseFirestore.CollectionReference | null {
+    return this.root ? this.root.collection('botFiles') : null;
+  }
+
   async loadAppState(): Promise<AppStateData | null> {
     if (!this.firestore) return null;
     try {
