@@ -12,6 +12,7 @@ import {
 } from './blackjackConfig';
 import { handleBlackjackMessage, hasBlackjackMention, isModerationCommand } from './blackjackAgent';
 import { executeTelegramModerationAction } from './blackjackModeration';
+import { serverLog, describeTelegramUpdate } from './serverLog';
 import {
   rememberBlackjackObservation,
   getBlackjackMemory,
@@ -173,6 +174,7 @@ const blackjackLogs: BlackjackBotLog[] = [
 ];
 
 export function addBlackjackLog(type: 'info' | 'message' | 'action' | 'error', text: string) {
+  serverLog('Blackjack', type, text);
   blackjackLogs.unshift({
     id: Math.random().toString(36).substring(7),
     time: new Date().toLocaleTimeString(),
@@ -220,6 +222,7 @@ export async function tgBlackjackApi(method: string, body?: any) {
 
   const data = await res.json();
   if (!data.ok) {
+    serverLog('Blackjack', 'error', `Telegram API ${method} failed: ${data.error_code || res.status} ${data.description || ''} chat=${body?.chat_id ?? '-'}`);
     throw new Error(data.description || `Telegram API error on ${method}`);
   }
   return data;
@@ -277,7 +280,12 @@ export async function startBlackjackPolling(options: { resolveUserId?: (username
         if (data.ok && Array.isArray(data.result)) {
           for (const update of data.result) {
             lastUpdateId = update.update_id;
-            await processBlackjackUpdate(update, options.resolveUserId);
+            serverLog('Blackjack', 'message', describeTelegramUpdate(update));
+            try {
+              await processBlackjackUpdate(update, options.resolveUserId);
+            } catch (handlerErr: any) {
+              serverLog('Blackjack', 'error', `Handler failed for update ${update.update_id}: ${handlerErr?.stack || handlerErr?.message || handlerErr}`);
+            }
           }
         } else if (!data.ok) {
           lastBlackjackError = data.description || 'Polling error';
@@ -289,6 +297,7 @@ export async function startBlackjackPolling(options: { resolveUserId?: (username
           break;
         }
         lastBlackjackError = err.message;
+        serverLog('Blackjack', 'error', `Polling loop error: ${err.message}`);
         await new Promise(r => setTimeout(r, 5000));
       }
     }

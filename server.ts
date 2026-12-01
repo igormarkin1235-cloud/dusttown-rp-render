@@ -84,6 +84,7 @@ import {
   fetchBlackjackWikiDossier
 } from './src/services/projectHorizonsWiki';
 import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth';
+import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -721,6 +722,7 @@ let botLogs: Array<{ id: string; time: string; type: 'info' | 'message' | 'error
 ];
 
 function addBotLog(type: 'info' | 'message' | 'error', text: string) {
+  serverLog('Littlepip', type, text);
   botLogs.unshift({
     id: Math.random().toString(36).substring(7),
     time: new Date().toLocaleTimeString(),
@@ -743,9 +745,12 @@ async function tgApi(method: string, body?: any) {
       body: body ? JSON.stringify(body) : undefined
     });
     const data = await res.json();
+    if (!data?.ok) {
+      serverLog('Littlepip', 'error', `Telegram API ${method} failed: ${data?.error_code || res.status} ${data?.description || ''} chat=${body?.chat_id ?? '-'}`);
+    }
     return data;
   } catch (err: any) {
-    console.error(`Telegram API error on ${method}:`, err.message);
+    serverLog('Littlepip', 'error', `Telegram API ${method} request error: ${err.message}`);
     lastBotError = err.message;
     throw err;
   }
@@ -944,7 +949,12 @@ async function startTelegramPolling() {
         if (data.ok && Array.isArray(data.result)) {
           for (const update of data.result) {
             lastUpdateId = update.update_id;
-            await handleTelegramUpdate(update);
+            serverLog('Littlepip', 'message', describeTelegramUpdate(update));
+            try {
+              await handleTelegramUpdate(update);
+            } catch (handlerErr: any) {
+              serverLog('Littlepip', 'error', `Handler failed for update ${update.update_id}: ${handlerErr?.stack || handlerErr?.message || handlerErr}`);
+            }
           }
         } else if (!data.ok) {
           lastBotError = data.description || 'Polling error';
@@ -954,6 +964,7 @@ async function startTelegramPolling() {
       } catch (err: any) {
         if (err.name === 'AbortError') break;
         lastBotError = err.message;
+        serverLog('Littlepip', 'error', `Polling loop error: ${err.message}`);
         await new Promise(r => setTimeout(r, 5000));
       }
     }
@@ -3350,6 +3361,7 @@ async function startServer() {
 
   app.listen(PORT, () => {
     console.log(`DustTown RP Server running on http://localhost:${PORT}`);
+    logEnvironmentSummary();
     const isRenderOrProd = process.env.RENDER === 'true' || process.env.NODE_ENV === 'production' || process.env.AUTOSTART_BOTS === 'true';
     if (isRenderOrProd) {
       console.log('🚀 Running in production/Render environment: starting Telegram Polling workers for BOTH bots...');
@@ -3361,7 +3373,9 @@ async function startServer() {
       } else {
         console.warn('⚠️ TELEGRAM_BOT_TOKEN not provided, Littlepip bot will wait for token.');
       }
-      startBlackjackPolling({ resolveUserId: resolveTelegramUserId }).catch(err => {
+      startBlackjackPolling({ resolveUserId: resolveTelegramUserId }).then(result => {
+        if (!result?.success) serverLog('Blackjack', 'error', `Polling not started: ${(result as any)?.error || 'unknown error'}`);
+      }).catch(err => {
         console.error('Failed to start Blackjack polling on boot:', err.message);
       });
     } else {
