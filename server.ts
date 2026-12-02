@@ -87,6 +87,7 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
+import { startTopicArchiveSync, flushTopicArchive } from './src/services/topicArchive';
 import { grantActivityBond, getAllBonds, adjustBond, reloadBotBond, bondTier } from './src/services/botBond';
 import { classifyLoggedError, rememberOwner, reportIncident, setAlertSender } from './src/services/ownerAlerts';
 import { setErrorHook } from './src/services/serverLog';
@@ -187,7 +188,7 @@ process.on('SIGTERM', () => {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log('[Shutdown] SIGTERM received, flushing state to Firebase…');
-  const flushes = [botStateSync?.flush(), cloudSaveQueue].filter(Boolean) as Promise<unknown>[];
+  const flushes = [botStateSync?.flush(), flushTopicArchive(), cloudSaveQueue].filter(Boolean) as Promise<unknown>[];
   Promise.race([
     Promise.allSettled(flushes),
     new Promise(resolve => setTimeout(resolve, 20000))
@@ -661,6 +662,7 @@ async function initializeFirebasePersistence() {
         reloadBotBond();
       }
       botStateSync.start();
+      startTopicArchiveSync((docId, meta, items) => firebaseCloudStore.appendTopicArchive(docId, meta, items));
     }
 
     const localState = getOrInitData();

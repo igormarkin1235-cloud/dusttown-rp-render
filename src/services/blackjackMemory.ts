@@ -152,11 +152,11 @@ export function rememberBlackjackObservation(
 
 export function getBlackjackMemoryContextForPrompt(): string {
   if (memoryStore.observations.length === 0) return '';
-  const recentItems = memoryStore.observations.slice(0, 15);
-  const lines = recentItems.map(item => {
-    return `• [Вкладка/Тема: ${item.topicTitle}] (Зафиксировано от ${item.author}): ${item.content}`;
-  });
-  return `\n\nБАЗА НАБЛЮДЕНИЙ И ФАКТОВ СТОЙЛА 99 (сохранено в .blackjack_memory.json):\n${lines.join('\n')}\nИспользуй эти факты о чате и игроках при ответах!`;
+  const important = memoryStore.observations.filter(i => i.category === 'rule' || i.category === 'incident').slice(0, 4);
+  const fresh = memoryStore.observations.filter(i => !important.includes(i)).slice(0, 6);
+  const lines = [...important, ...fresh].map(item =>
+    `• [${item.topicTitle}] ${item.author}: ${item.content.replace(/\s+/g, ' ').slice(0, 110)}`);
+  return `\n\nТВОИ ЗАМЕТКИ ИЗ ЧАТА (учитывай, но не пересказывай):\n${lines.join('\n')}`;
 }
 
 export function resetBlackjackMemory(scope: '24h' | '3d' | 'all'): {

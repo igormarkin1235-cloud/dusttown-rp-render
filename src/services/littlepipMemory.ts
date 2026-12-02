@@ -296,11 +296,10 @@ export function updateLittlepipDialogue(id: string, text: string) {
  */
 export function getKnowledgeContextForPrompt(): string {
   if (memoryStore.learnedKnowledge.length === 0) return '';
-
-  const recentItems = memoryStore.learnedKnowledge.slice(0, 15);
-  const lines = recentItems.map(item => {
-    return `• [Вкладка: ${item.topicTitle}] (Запомнила от ${item.author}): ${item.content}`;
-  });
-
-  return `\n\nВЫУЧЕННЫЕ ЗНАНИЯ И ПРАВИЛА ИЗ ВКЛАДОК ГРУППЫ (сохранены в .littlepip_memory.json):\n${lines.join('\n')}\nИспользуй эти факты и правила при общении в Даст Тауне!`;
+  // Compact digest (rules/announcements first, then the freshest notes) to keep tokens low.
+  const important = memoryStore.learnedKnowledge.filter(i => i.category === 'rule' || i.category === 'announcement').slice(0, 4);
+  const fresh = memoryStore.learnedKnowledge.filter(i => !important.includes(i)).slice(0, 6);
+  const lines = [...important, ...fresh].map(item =>
+    `• [${item.topicTitle}] ${item.author}: ${item.content.replace(/\s+/g, ' ').slice(0, 110)}`);
+  return `\n\nЧТО ПИШУТ В ВКЛАДКАХ ДЛЯ ЧТЕНИЯ (учитывай, но не пересказывай):\n${lines.join('\n')}`;
 }

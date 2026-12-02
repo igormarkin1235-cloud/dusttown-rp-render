@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { App, cert, getApps, initializeApp } from 'firebase-admin/app';
-import { BulkWriter, Firestore, getFirestore } from 'firebase-admin/firestore';
+import { BulkWriter, FieldValue, Firestore, getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { AppStateData, ChatMessage, NukeBroadcastAlert } from '../types';
 
@@ -200,6 +200,16 @@ export class FirebaseCloudStore {
       console.error('[Firebase] Failed to connect:', err?.message || err);
       return false;
     }
+  }
+
+  /** Appends archived read-only topic messages to one document per topic and day. */
+  async appendTopicArchive(docId: string, meta: Record<string, string>, items: any[]): Promise<void> {
+    if (!this.root) return;
+    await this.root.collection('topicArchive').doc(docId).set({
+      ...meta,
+      updatedAt: new Date().toISOString(),
+      messages: FieldValue.arrayUnion(...items.map(i => cleanFirestoreData(jsonClone(i))))
+    }, { merge: true });
   }
 
   /** Document holder for small bot state files (configs, memory, reputation). */

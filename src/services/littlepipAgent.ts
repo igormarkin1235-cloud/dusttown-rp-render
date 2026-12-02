@@ -60,7 +60,8 @@ import {
   getLittlepipMemeCatalog,
   LittlepipMeme
 } from './littlepipMemes';
-import { bondTier, evaluateBondMessage, formatBondPrompt, getAllBonds, getBond } from './botBond';
+import { adjustBond, bondTier, evaluateBondMessage, formatBondPrompt, getAllBonds, getBond } from './botBond';
+import { archiveTopicMessage } from './topicArchive';
 import { extractMemeQuery, findMemeForQuery } from './memeSearch';
 
 // Стабильный стек моделей
@@ -619,6 +620,12 @@ export async function handleLittlepipUpdate(
       cleanText,
       userId
     );
+    // Backup of the read-only topic + a note if someone misbehaves there (no AI, no reply).
+    archiveTopicMessage(threadId || 'root', topicPerms.topicTitle, username, cleanText, userId);
+    const quietCheck = checkMessageForViolations(cleanText, username, ctx.userId, chatId, Boolean(ctx.isMedia), undefined, ctx.mediaGroupId);
+    if (quietCheck.isViolation && userId) {
+      adjustBond('both', userId, username, -3, `в «${topicPerms.topicTitle}»: ${quietCheck.ruleTitle || quietCheck.reason || 'нарушение правил'}`);
+    }
     return { handled: true, action: 'chat_reply', replyText: '' };
   }
 
