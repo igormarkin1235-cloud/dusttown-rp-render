@@ -25,6 +25,8 @@ export interface LittlepipMeme {
   id: string;
   fileName: string;
   filePath: string;
+  /** Public image URL (internet meme); Telegram downloads it itself. */
+  url?: string;
   fileHash: string;
   ocrText: string;
   description: string;

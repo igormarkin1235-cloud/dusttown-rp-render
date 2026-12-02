@@ -947,6 +947,13 @@ async function sendLittlepipReply(
     if (!token) {
       throw new Error('TELEGRAM_BOT_TOKEN is not configured');
     }
+    if (meme.url) {
+      // Internet meme: Telegram fetches the picture by URL.
+      const byUrl = await tgApi('sendPhoto', { chat_id: chatId, photo: meme.url, ...(text ? { caption: text.slice(0, 1024) } : {}), ...telegramOptions });
+      if (!byUrl?.ok) throw new Error(byUrl?.description || 'sendPhoto by URL failed');
+      addBotLog('info', `🖼 Мем отправлен (${meme.description})`);
+      return byUrl;
+    }
     const image = await fs.promises.readFile(meme.filePath);
     const extension = path.extname(meme.fileName).toLowerCase();
     const mimeType = extension === '.png'

@@ -60,6 +60,7 @@ import {
   getLittlepipMemeCatalog,
   LittlepipMeme
 } from './littlepipMemes';
+import { extractMemeQuery, findMemeForQuery } from './memeSearch';
 
 // Стабильный стек моделей
 export const LITTLEPIP_GEMINI_MODEL = 'gemini-3.8-flash';
@@ -409,11 +410,8 @@ export function buildLittlepipPrompt(
   }
 
   if (availableMemes.length > 0) {
-    promptText += `\n\nДОСТУПНЫЕ МЕМЫ:\n`;
-    promptText += availableMemes
-      .map(meme => `ID ${meme.id}; надпись: ${JSON.stringify(meme.ocrText)}; описание: ${JSON.stringify(meme.description)}`)
-      .join('\n');
-    promptText += `\nДобавь ровно один отдельный маркер [MEME:ID] в самый конец ответа, только если один мем явно подходит по смыслу и делает реплику смешнее. В остальных случаях не добавляй маркер. Не упоминай ID в самом ответе.`;
+    // Token-cheap: no catalog in the prompt, the bot finds the picture itself.
+    promptText += `\n\nМЕМ: если картинка-мем реально сделает ответ смешнее (или мем прямо просят), добавь в самый конец один маркер [MEME: 2-5 английских слов для поиска картинки], например [MEME: littlepip facehoof] или [MEME: this is fine]. Иначе маркер не ставь.`;
   }
 
   return promptText;
@@ -896,7 +894,9 @@ export async function handleLittlepipUpdate(
   const canSendMeme = Date.now() - (lastMemeSentAt.get(bindingKey) || 0) >= LITTLEPIP_MEME_COOLDOWN_MS;
   if (activeMode === 'chat' && canSendMeme) {
     try {
-      availableMemes = await getLittlepipMemeCatalog();
+      // Non-empty list just switches the meme instruction on; pictures are searched on demand.
+      availableMemes = (await getLittlepipMemeCatalog()).slice(0, 1);
+      if (!availableMemes.length) availableMemes = [{ id: 'web', fileName: '', filePath: '', fileHash: '', ocrText: '', description: '' }];
     } catch (error) {
       console.warn('[Littlepip Memes] Каталог мемов временно недоступен:', error);
     }
@@ -913,15 +913,31 @@ export async function handleLittlepipUpdate(
     availableMemes,
     userId
   );
-  if (
-    isMemeExplicitlyRequested(cleanText) &&
-    availableMemes.length > 0 &&
-    !/\[MEME:\s*[^\]]+\]/i.test(generatedReply)
-  ) {
-    const requestedMeme = availableMemes[Math.floor(Math.random() * availableMemes.length)];
-    generatedReply = `${generatedReply} [MEME:${requestedMeme.id}]`;
+  let { cleanText: finalReply, query: memeQuery } = extractMemeQuery(generatedReply);
+  if (!memeQuery && availableMemes.length > 0 && isMemeExplicitlyRequested(cleanText)) {
+    memeQuery = 'littlepip funny';
   }
-  const { cleanText: finalReply, meme } = extractLittlepipMemeTag(generatedReply, availableMemes);
+  let meme: LittlepipMeme | undefined;
+  if (memeQuery && availableMemes.length > 0) {
+    try {
+      const found = await findMemeForQuery(memeQuery);
+      if (found) {
+        meme = {
+          id: found.title,
+          fileName: found.fileName,
+          filePath: found.filePath || '',
+          url: found.url,
+          fileHash: '',
+          ocrText: found.title,
+          description: `${found.source}: ${memeQuery}`
+        };
+      } else {
+        console.warn(`[Littlepip Memes] Nothing found for "${memeQuery}"`);
+      }
+    } catch (error) {
+      console.warn('[Littlepip Memes] Search failed:', (error as any)?.message || error);
+    }
+  }
 
   await sendMessageFn(chatId, finalReply, meme ? { ...sendOpts, meme } : sendOpts);
   rememberConversationMessage(chatId, threadId, 'Литлпип', finalReply, true);
