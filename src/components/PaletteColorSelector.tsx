@@ -27,7 +27,7 @@ export const PaletteColorSelector: React.FC<PaletteColorSelectorProps> = ({
   currentUser,
   onLockedClick
 }) => {
-  const [activeCategory, setActiveCategory] = useState<'all' | 'standard' | 'shimmer' | 'gradient' | 'special'>('all');
+  const [activeCategory, setActiveCategory] = useState<'all' | 'standard' | 'shimmer' | 'gradient' | 'special' | 'legendary'>('all');
 
   const items = type === 'text' ? ALL_TEXT_COLORS : ALL_BG_COLORS;
   const filtered = items.filter(i => activeCategory === 'all' || i.category === activeCategory);
@@ -112,6 +112,17 @@ export const PaletteColorSelector: React.FC<PaletteColorSelectorProps> = ({
             <span>Особенные</span>
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setActiveCategory('legendary')}
+          className={`px-2.5 py-1 rounded-xl transition ${
+            activeCategory === 'legendary'
+              ? 'bg-gradient-to-r from-amber-400 to-fuchsia-500 text-black font-bold shadow'
+              : 'text-amber-300 hover:text-amber-200'
+          }`}
+        >
+          ★ Легендарные
+        </button>
       </div>
 
       {/* Grid of options */}

@@ -88,6 +88,8 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
+import { seedDefaultCases } from './src/services/defaultCases';
+import { spinWheel, nextSpinAt as wheelNextSpinAt } from './src/services/dailyWheel';
 import { startTopicArchiveSync, flushTopicArchive } from './src/services/topicArchive';
 import { grantActivityBond, getAllBonds, adjustBond, reloadBotBond, bondTier } from './src/services/botBond';
 import { classifyLoggedError, rememberOwner, reportIncident, setAlertSender } from './src/services/ownerAlerts';
@@ -1777,6 +1779,34 @@ app.use(Object.keys(ACTIVITY_POINTS), (req, res, next) => {
   next();
 });
 
+// Daily wheel: one free spin every 24 hours.
+app.post('/api/wheel/spin', (req, res) => {
+  try {
+    const { userId } = req.body || {};
+    const data = getOrInitData();
+    const profile = (data.profiles || []).find((p: any) => p && (p.id === userId || p.userId === userId));
+    if (!profile) return res.status(404).json({ error: 'Профиль не найден' });
+    const next = wheelNextSpinAt(profile);
+    if (next > Date.now()) return res.status(429).json({ error: 'Барабан ещё перезаряжается', nextSpinAt: next });
+    const { prize, segmentIndex } = spinWheel(profile);
+    appendActivityLog(data, {
+      userId: profile.userId || profile.id,
+      username: profile.username,
+      displayName: profile.displayName,
+      userAvatarUrl: profile.avatarUrl,
+      category: 'financial_tx',
+      title: prize.rarity === 'relic' ? '🏺 РЕЛИКТ на барабане!' : prize.rarity === 'legendary' ? '★ Легендарка на барабане!' : '🎡 Барабан удачи',
+      description: `${profile.displayName}: ${prize.label}`,
+      details: { amount: prize.amount || 0, targetName: 'Барабан удачи' }
+    });
+    data.lastUpdated = new Date().toISOString();
+    saveData(data);
+    res.json({ success: true, prize, segmentIndex, nextSpinAt: wheelNextSpinAt(profile), fullData: data });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Send Chat Message or Nuclear Strike.
 // The Mini App posts to /api/chat/messages and /api/chat/nuke; /api/chat/send stays for old clients.
 async function handleChatSend(req: express.Request, res: express.Response) {
@@ -3298,6 +3328,16 @@ async function startServer() {
     ]);
   } finally {
     clearInterval(startupHold);
+  }
+
+  try {
+    const seeded = getOrInitData();
+    if (seedDefaultCases(seeded)) {
+      saveData(seeded);
+      console.info('[Cases] Default cases added');
+    }
+  } catch (err: any) {
+    console.warn('[Cases] Could not add default cases:', err?.message || err);
   }
 
   const distDir = path.join(__dirname, 'dist');

@@ -85,6 +85,18 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
     );
   }
 
+  // Legendary frames: animated ring drawn in CSS (index.css → .legendary-frame-*)
+  if (frameId.startsWith('frame_leg_')) {
+    return (
+      <div className={`relative flex items-center justify-center ${sizeMap.box} ${className}`}>
+        <div className={`legendary-frame legendary-frame-${frameId.replace('frame_leg_', '')} absolute inset-0 rounded-2xl`} />
+        <div className={`relative ${sizeMap.img} overflow-hidden bg-black`}>
+          <RenderAvatarImg url={avatarUrl} fitMode={fitMode} zoom={zoom} offsetY={offsetY} offsetX={offsetX} />
+        </div>
+      </div>
+    );
+  }
+
   // 2. 3D Golden Relic Frame (Довоенное 3D Золото с фасками и рельефом)
   if (frameId === 'frame_gold_3d') {
     return (

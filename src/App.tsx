@@ -63,6 +63,7 @@ import { ActivityLogView } from './components/ActivityLogView';
 import { NotificationModal } from './components/NotificationModal';
 import { ChatView, NukeBroadcastOverlay } from './components/ChatView';
 import { PatchManagerBar } from './components/PatchManagerBar';
+import { DailyWheel } from './components/DailyWheel';
 import { installGlobalButtonSounds, setButtonSoundsEnabled } from './services/uiSound';
 import {
   Smartphone,
@@ -123,6 +124,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<TabType>('events');
   const [viewMode, setViewMode] = useState<'miniapp' | 'bot_panel' | 'split'>('miniapp');
+  const [isWheelOpen, setIsWheelOpen] = useState(false);
 
   // Dev / Bot / Patch panel visibility for Owner
   const [isTopDevPanelVisible, setIsTopDevPanelVisible] = useState<boolean>(() => {
@@ -1545,6 +1547,9 @@ export default function App() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col relative selection:bg-amber-500 selection:text-black">
       <NukeBroadcastOverlay />
+      {isWheelOpen && currentUser && (
+        <DailyWheel currentUser={currentUser} onClose={() => setIsWheelOpen(false)} onStateUpdate={data => setAppState(data)} />
+      )}
       {activeToast && (
         <div role="status" className="fixed top-4 right-4 z-[80] w-[min(24rem,calc(100vw-2rem))] overflow-hidden border border-emerald-400/50 bg-zinc-950/95 shadow-2xl shadow-emerald-950/50 backdrop-blur-xl animate-fade-in">
           <div className="flex items-start gap-3 border-l-4 border-emerald-400 p-4">
@@ -1629,6 +1634,7 @@ export default function App() {
                 onUnlockOwner={handleUnlockOwner}
                 onOpenNotifications={() => setIsNotificationModalOpen(true)}
                 unreadNotificationsCount={(appState.notifications || []).filter(n => !n.isRead).length}
+                onOpenWheel={() => setIsWheelOpen(true)}
               />
 
               <RadioMusicPlayer username={currentUser.username} />
@@ -1844,6 +1850,7 @@ export default function App() {
               onUnlockOwner={handleUnlockOwner}
               onOpenNotifications={() => setIsNotificationModalOpen(true)}
               unreadNotificationsCount={(appState.notifications || []).filter(n => !n.isRead).length}
+              onOpenWheel={() => setIsWheelOpen(true)}
             />
 
             {/* Sleek Right-Corner HUD Navigation Panel («на угол правый, половина сверху половина сбоку») */}

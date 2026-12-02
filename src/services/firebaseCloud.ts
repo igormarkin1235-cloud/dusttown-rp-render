@@ -334,7 +334,8 @@ export class FirebaseCloudStore {
         ...state,
         schemaVersion: meta.schemaVersion || 1,
         lastUpdated: meta.lastUpdated || new Date().toISOString(),
-        syncVersion: meta.syncVersion || 1
+        syncVersion: meta.syncVersion || 1,
+        ...(meta.defaultCasesSeeded ? { defaultCasesSeeded: true } : {})
       } as AppStateData;
     } catch (err: any) {
       console.error('[Firebase] Failed to loadAppState:', err?.message || err);
@@ -425,6 +426,7 @@ export class FirebaseCloudStore {
         schemaVersion: normalized.schemaVersion || 0,
         lastUpdated: normalized.lastUpdated || new Date().toISOString(),
         syncVersion: normalized.syncVersion || 0,
+        defaultCasesSeeded: Boolean((normalized as any).defaultCasesSeeded),
         updatedAt: new Date().toISOString()
       }, { merge: true });
       return normalized;

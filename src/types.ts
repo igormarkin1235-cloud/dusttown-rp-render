@@ -77,6 +77,9 @@ export interface UserProfile {
   // VIP & Privileges (unlocks Pre-Release tab, trader perks & cosmetics)
   hasVip?: boolean;
   vipExpiresAt?: string;
+  lastWheelSpinAt?: string;
+  wheelHistory?: Array<{ at: string; rarity: string; label: string }>;
+  preReleaseFromRelic?: boolean;
   hasTraderLicense?: boolean;
   hasNeonAura?: boolean;
   hasHonoredCitizen?: boolean;
@@ -500,6 +503,7 @@ export interface AppNotification {
 }
 
 export interface AppStateData {
+  defaultCasesSeeded?: boolean;
   profiles: UserProfile[];
   admins: AdminInfo[];
   characters: CharacterSheet[];

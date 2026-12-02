@@ -2,7 +2,7 @@ export interface PaletteColorOption {
   id: string;
   label: string;
   value: string;
-  category: 'standard' | 'shimmer' | 'gradient' | 'special';
+  category: 'standard' | 'shimmer' | 'gradient' | 'special' | 'legendary';
   icon?: string;
   previewClass?: string;
 }
@@ -11,7 +11,7 @@ export interface PaletteBgOption {
   id: string;
   label: string;
   value: string;
-  category: 'standard' | 'shimmer' | 'gradient' | 'special';
+  category: 'standard' | 'shimmer' | 'gradient' | 'special' | 'legendary';
   icon?: string;
   borderClass?: string;
 }
@@ -20,7 +20,7 @@ export interface PaletteFrameOption {
   id: string;
   name: string;
   desc: string;
-  type: 'standard' | 'animated' | 'special';
+  type: 'standard' | 'animated' | 'special' | 'legendary';
   icon: string;
 }
 
@@ -280,11 +280,36 @@ export const SPECIAL_TEXT_COLORS: PaletteColorOption[] = [
   }
 ];
 
+// Extra everyday colours (shop, cases, daily wheel)
+export const EXTRA_TEXT_COLORS: PaletteColorOption[] = [
+  { id: 'text_sky', label: 'Небо Эквестрии', value: 'text-sky-300 font-bold', category: 'standard', icon: '🩵' },
+  { id: 'text_rose', label: 'Розовая Пудра', value: 'text-rose-300 font-bold', category: 'standard', icon: '🌸' },
+  { id: 'text_violet', label: 'Фиолетовый Аликорн', value: 'text-violet-300 font-bold', category: 'standard', icon: '🦄' },
+  { id: 'text_lime', label: 'Кислотный Лайм', value: 'text-lime-300 font-bold', category: 'standard', icon: '🍏' },
+  { id: 'text_copper', label: 'Медная Гильза', value: 'text-orange-300 font-bold', category: 'standard', icon: '🥉' },
+  { id: 'text_ice', label: 'Ледяной Стойловый', value: 'text-cyan-200 font-bold drop-shadow-[0_0_6px_#67e8f9]', category: 'standard', icon: '🧊' },
+  { id: 'text_grad_candy', label: 'Градиент: Сахарная Вата 🍬', value: 'bg-gradient-to-r from-pink-300 via-fuchsia-300 to-sky-300 bg-clip-text text-transparent font-black', category: 'gradient', icon: '🍬' },
+  { id: 'text_grad_gold', label: 'Градиент: Слиток Золота 🪙', value: 'bg-gradient-to-r from-yellow-200 via-amber-400 to-yellow-600 bg-clip-text text-transparent font-black', category: 'gradient', icon: '🪙' },
+  { id: 'text_grad_toxic', label: 'Градиент: Токсичный Отход 🧪', value: 'bg-gradient-to-r from-lime-400 via-green-500 to-teal-400 bg-clip-text text-transparent font-black', category: 'gradient', icon: '🧪' },
+  { id: 'text_grad_blood_moon', label: 'Градиент: Кровавая Луна 🌑', value: 'bg-gradient-to-r from-red-400 via-rose-600 to-zinc-400 bg-clip-text text-transparent font-black', category: 'gradient', icon: '🌑' }
+];
+
+// Legendary: special fonts + animation (daily wheel / legendary cases)
+export const LEGENDARY_TEXT_COLORS: PaletteColorOption[] = [
+  { id: 'text_leg_pixel', label: 'Легенда: Пип-Бой 8-бит 👾', value: 'legendary-text-pixel', category: 'legendary', icon: '👾' },
+  { id: 'text_leg_runic', label: 'Легенда: Руны Аликорнов ✨', value: 'legendary-text-runic', category: 'legendary', icon: '✨' },
+  { id: 'text_leg_neon_sign', label: 'Легенда: Неоновая Вывеска 🎰', value: 'legendary-text-neon', category: 'legendary', icon: '🎰' },
+  { id: 'text_leg_handwritten', label: 'Легенда: Дневник Литлпип 📔', value: 'legendary-text-diary', category: 'legendary', icon: '📔' },
+  { id: 'text_leg_stencil', label: 'Легенда: Армейский Трафарет 🪖', value: 'legendary-text-stencil', category: 'legendary', icon: '🪖' }
+];
+
 export const ALL_TEXT_COLORS: PaletteColorOption[] = [
   ...STANDARD_TEXT_COLORS,
+  ...EXTRA_TEXT_COLORS,
   ...SHIMMER_TEXT_COLORS,
   ...GRADIENT_TEXT_COLORS,
-  ...SPECIAL_TEXT_COLORS
+  ...SPECIAL_TEXT_COLORS,
+  ...LEGENDARY_TEXT_COLORS
 ];
 
 // ==========================================
@@ -443,10 +468,28 @@ export const GRADIENT_BG_COLORS: PaletteBgOption[] = [
   }
 ];
 
+export const EXTRA_BG_COLORS: PaletteBgOption[] = [
+  { id: 'bg_extra_midnight', label: 'Полночный Синий', value: 'bg-gradient-to-br from-slate-950 via-blue-950 to-slate-900 border-blue-800/60', category: 'standard', icon: '🌃' },
+  { id: 'bg_extra_rose_dust', label: 'Розовая Пыль', value: 'bg-gradient-to-br from-zinc-950 via-rose-950/70 to-zinc-950 border-rose-800/50', category: 'standard', icon: '🌹' },
+  { id: 'bg_extra_moss', label: 'Мох Вечнодикого Леса', value: 'bg-gradient-to-br from-zinc-950 via-emerald-950 to-stone-950 border-emerald-800/50', category: 'standard', icon: '🌿' },
+  { id: 'bg_extra_rust', label: 'Ржавый Металл', value: 'bg-gradient-to-br from-stone-950 via-orange-950/70 to-stone-900 border-orange-800/50', category: 'standard', icon: '🔩' },
+  { id: 'bg_extra_amethyst', label: 'Аметистовая Жеода', value: 'bg-gradient-to-br from-zinc-950 via-purple-950 to-fuchsia-950/60 border-purple-700/60', category: 'gradient', icon: '💜' },
+  { id: 'bg_extra_sunrise', label: 'Рассвет над Пустошью', value: 'bg-gradient-to-br from-amber-950 via-rose-950 to-indigo-950 border-amber-700/50', category: 'gradient', icon: '🌄' }
+];
+
+export const LEGENDARY_BG_COLORS: PaletteBgOption[] = [
+  { id: 'bg_leg_aurora', label: 'Легенда: Северное Сияние 🌌', value: 'legendary-bg-aurora border-emerald-400/60', category: 'legendary', icon: '🌌' },
+  { id: 'bg_leg_reactor', label: 'Легенда: Ядро Реактора ☢️', value: 'legendary-bg-reactor border-lime-400/70', category: 'legendary', icon: '☢️' },
+  { id: 'bg_leg_starfall', label: 'Легенда: Звездопад Селестии ⭐', value: 'legendary-bg-starfall border-amber-300/60', category: 'legendary', icon: '⭐' }
+];
+
 export const ALL_BG_COLORS: PaletteBgOption[] = [
   ...STANDARD_BG_COLORS,
   ...SHIMMER_BG_COLORS,
   ...GRADIENT_BG_COLORS
+,
+  ...EXTRA_BG_COLORS,
+  ...LEGENDARY_BG_COLORS
 ];
 
 // ==========================================
@@ -583,7 +626,11 @@ export const PRESET_AVATAR_FRAMES: PaletteFrameOption[] = [
     desc: 'Ржавая проволока с шипами и свежими каплями крови',
     type: 'special',
     icon: '🩸'
-  }
+  },
+  // ЛЕГЕНДАРНЫЕ РАМКИ (барабан удачи и легендарные кейсы)
+  { id: 'frame_leg_aurora', name: 'Легенда: Кольцо Сияния', desc: 'Переливающееся кольцо северного сияния', type: 'legendary', icon: '🌌' },
+  { id: 'frame_leg_inferno', name: 'Легенда: Адское Пламя', desc: 'Вращающийся огненный контур', type: 'legendary', icon: '🔥' },
+  { id: 'frame_leg_alicorn', name: 'Легенда: Корона Аликорна', desc: 'Золото и звёзды, медленное вращение', type: 'legendary', icon: '👑' }
 ];
 
 // ==========================================
