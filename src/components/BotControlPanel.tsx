@@ -13,6 +13,7 @@ type Overview = {
   littlepip: BotState;
   blackjack: BotState;
   ai: { geminiKeys: number; providers: string[] };
+  discord?: { online: boolean; tag?: string; error?: string; channels?: Record<string, { name?: string; kinds: string[] }> };
   storage: { provider: 'firebase' | 'local'; healthy: boolean; lastError: string | null; lastSyncedAt: string | null };
 };
 type Topic = { threadId: string; title: string; permission: Permission; announce?: Array<'events' | 'nuke'> };
@@ -195,6 +196,22 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
             </div>
           );
         })}
+      </div>
+
+      {/* Discord */}
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 text-sm">
+        <div className="flex items-center justify-between">
+          <span className="font-bold">🎮 Пипка в Discord</span>
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${overview?.discord?.online ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'}`}>
+            {overview?.discord?.online ? 'онлайн' : 'офлайн'}
+          </span>
+        </div>
+        <p className="mt-2 text-xs text-zinc-400">
+          {overview?.discord?.online
+            ? `${overview.discord.tag} · каналов для пушей: ${Object.keys(overview.discord.channels || {}).length}`
+            : overview?.discord?.error || 'Нет токена: добавьте DISCORD_BOT_TOKEN в Render → Environment'}
+        </p>
+        <p className="mt-1 text-[11px] text-zinc-500">Привязать канал в Discord: <code>!пипка пуш ядерка</code> · <code>!пипка пуш ивенты</code> · <code>!пипка пуш стоп</code></p>
       </div>
 
       {/* AI + storage */}

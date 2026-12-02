@@ -20,6 +20,7 @@ export const BOT_STATE_FILES = [
   '.bot_owner.json',
   '.bot_bond.json',
   '.web_auth.json',
+  '.discord_channels.json',
   '.blackjack_config.json',
   '.blackjack_memory.json',
   '.blackjack_moderation.json',

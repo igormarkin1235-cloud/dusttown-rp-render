@@ -117,6 +117,7 @@ export function classifyLoggedError(source: string, text: string): { bot: AlertB
   if (/Polling not started|Ошибка проверки связи/.test(text)) return { bot, what: 'не могу подключиться к Telegram' };
   if (/Handler failed|Ошибка обработки сообщения/.test(text)) return { bot, what: 'упала обработка сообщения' };
   if (/Telegram API .* failed/.test(text)) return { bot, what: 'Telegram не принял моё сообщение' };
+  if (source === 'Discord') return { bot: 'Littlepip', what: 'проблема с Пипкой в Discord' };
   if (source === 'Firebase' || /Firebase|Firestore/.test(text)) return { bot: 'Littlepip', what: 'не сохраняются данные в Firebase' };
   if (source === 'Process') return { bot: 'Littlepip', what: 'на сервере необработанная ошибка' };
   return { bot, what: 'ошибка на сервере' };

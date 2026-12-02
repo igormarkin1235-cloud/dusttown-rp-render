@@ -10,6 +10,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /\d{6,}:[A-Za-z0-9_-]{30,}/g, // Telegram bot token
   /AIza[0-9A-Za-z_-]{30,}/g, // Google API key (classic)
   /AQ\.[0-9A-Za-z_.-]{20,}/g, // Google API key (new format)
+  /[MNO][A-Za-z\d_-]{23,27}\.[A-Za-z\d_-]{6}\.[A-Za-z\d_-]{25,}/g, // Discord bot token
   /\b(?:gsk|csk|sk-or-v1|sk|ghp|github_pat)[-_][A-Za-z0-9_-]{20,}/g // Groq, Cerebras, OpenRouter, OpenAI-style, GitHub tokens
 ];
 
@@ -66,7 +67,7 @@ export function logEnvironmentSummary(): void {
     'NODE_ENV', 'RENDER', 'TELEGRAM_BOT_TOKEN', 'BLACKJACK_TELEGRAM_BOT_TOKEN', 'BOT_CONTROL_ADMIN_IDS',
     'TELEGRAM_GROUP_ID', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GEMINI_API_KEYS', 'GROQ_API_KEY', 'CEREBRAS_API_KEY',
     'OPENROUTER_API_KEY', 'DEEPSEEK_API_KEY', 'MISTRAL_API_KEY', 'GITHUB_MODELS_TOKEN', 'CUSTOM_AI_API_KEY', 'YOUTUBE_API_KEY',
-    'FIREBASE_SERVICE_ACCOUNT_JSON', 'FIREBASE_STORAGE_BUCKET', 'APP_URL', 'DISABLE_TELEGRAM_POLLING'
+    'FIREBASE_SERVICE_ACCOUNT_JSON', 'FIREBASE_STORAGE_BUCKET', 'APP_URL', 'MINI_APP_URL', 'DISCORD_BOT_TOKEN', 'DISCORD_TOKEN', 'PIPKA_DISCORD_TOKEN', 'DISABLE_TELEGRAM_POLLING'
   ];
   const summary: string[] = names.map(name => {
     const value = process.env[name];

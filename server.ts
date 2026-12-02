@@ -90,6 +90,7 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
+import { getDiscordStatus, sendDiscordPush, startDiscordBot } from './src/services/discordBot';
 import { checkOrClaim, createSession, findProfileForLogin, hasPassword, isValidPassword, isValidUsername, normalizeUsername, reloadWebAuth, resetProfilePassword, resolveSession, revokeSession } from './src/services/webAuth';
 import { allowBotToBotReply, isBot, mentionsBot, setBotIdentity } from './src/services/botRegistry';
 import { seedDefaultCases } from './src/services/defaultCases';
@@ -1673,6 +1674,7 @@ app.get('/api/bot/overview', (req, res) => {
       lastError: bj.lastError,
       logs: (bj.logs || []).slice(0, 40)
     },
+    discord: getDiscordStatus(),
     ai: {
       geminiKeys: getGeminiApiKeys().length,
       providers: getConfiguredProviders().map(p => `${p.name} (${p.model})`)
@@ -2180,8 +2182,11 @@ async function postAnnouncement(kind: 'events' | 'nuke', text: string, options: 
       if (result?.ok) delivered++;
     } catch (_) {}
   }
+  const discordSent = await sendDiscordPush(kind, text).catch(() => 0);
+  if (discordSent) addBotLog('info', `${kind === 'nuke' ? '☢️ Ядерка' : '📣 Анонс'}: Discord-каналов ${discordSent}`);
+  delivered += discordSent;
   addBotLog(delivered ? 'info' : 'error', targets.length
-    ? `${kind === 'nuke' ? '☢️ Ядерка' : '📣 Анонс'}: доставлено ${delivered}/${targets.length}`
+    ? `${kind === 'nuke' ? '☢️ Ядерка' : '📣 Анонс'}: доставлено ${delivered}/${targets.length + discordSent}`
     : `${kind === 'nuke' ? '☢️ Ядерка' : '📣 Анонс'}: Пипка ещё не видела ни одной группы — напишите что-нибудь в группе`);
   return { delivered, total: targets.length };
 }
@@ -3577,6 +3582,7 @@ async function startServer() {
         console.warn('⚠️ TELEGRAM_BOT_TOKEN not provided, Littlepip bot will wait for token.');
       }
       void startBotWithRetry('Blackjack', () => startBlackjackPolling({ resolveUserId: resolveTelegramUserId }));
+      void startDiscordBot();
     } else {
       console.log('ℹ️ Running in preview: Telegram Bot Polling idle (Can be toggled via Admin Panel)');
     }
