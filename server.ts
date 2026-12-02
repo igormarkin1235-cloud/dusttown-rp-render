@@ -21,6 +21,7 @@ import { generateLittlepipVoice } from './src/services/littlepipVoice';
 import {
   getLittlepipSettings,
   checkTopicPermissions,
+  setTopicAnnounce,
   updateLittlepipSettings,
   setTopicConfig,
   removeTopicConfig,
@@ -91,7 +92,8 @@ import { startTopicArchiveSync, flushTopicArchive } from './src/services/topicAr
 import { grantActivityBond, getAllBonds, adjustBond, reloadBotBond, bondTier } from './src/services/botBond';
 import { classifyLoggedError, rememberOwner, reportIncident, setAlertSender } from './src/services/ownerAlerts';
 import { setErrorHook } from './src/services/serverLog';
-import { rememberPipGroup, getPipGroups, planNukeTargets } from './src/services/pipGroups';
+import { rememberPipGroup, getPipGroups, planNukeTargets, NukeTarget } from './src/services/pipGroups';
+import { formatEventAnnouncement, formatNukeAnnouncement } from './src/services/announceFormat';
 import { getGeminiApiKeys } from './src/services/geminiClient';
 import { getConfiguredProviders } from './src/services/aiProviders';
 import { reloadLittlepipSettings } from './src/services/littlepipConfig';
@@ -1889,26 +1891,10 @@ async function handleChatSend(req: express.Request, res: express.Response) {
       data.lastUpdated = new Date().toISOString();
       saveData(data);
 
-      // Broadcast to every group/topic where Pipka may write, signed by the sender.
-      const targets = planNukeTargets(getPipGroups(), getLittlepipSettings().topics as any, process.env.TELEGRAM_GROUP_ID);
-      const nukeText = `☢️☢️ ЯДЕРНАЯ ТРЕВОГА ☢️☢️\n\n📡 ${trimmedContent}\n\n— ${sender.username || sender.displayName || '@Wanderer'}`;
-      const appUrl = process.env.APP_URL || (process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL : '');
-      let delivered = 0;
-      for (const target of targets) {
-        try {
-          const result = await tgApi('sendMessage', {
-            chat_id: target.chatId,
-            text: nukeText,
-            ...(target.threadId ? { message_thread_id: target.threadId } : {}),
-            ...(appUrl ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть DustTown RP', url: appUrl }]] } } : {})
-          });
-          if (result?.ok) delivered++;
-        } catch (_) {}
-      }
+      // Broadcast to the topic(s) marked "☢️ Ядерка" (or every writable topic), signed by the sender.
+      const nukeResult = await postAnnouncement('nuke', formatNukeAnnouncement(trimmedContent, sender.username || sender.displayName || '@Wanderer'), { button: 'Открыть DustTown RP' });
+      const delivered = nukeResult.delivered;
       const groupDelivered = delivered > 0;
-      addBotLog(groupDelivered ? 'info' : 'error', targets.length
-        ? `☢️ Ядерка от ${sender.username}: доставлено ${delivered}/${targets.length}`
-        : `☢️ Ядерка от ${sender.username}: Пипка ещё не видела ни одной группы — напишите что-нибудь в группе, где она есть`);
 
       return res.json({
         success: true,
@@ -1965,6 +1951,66 @@ app.post('/api/chat/nuke', (req, res) => {
 });
 
 // Automatic announcement to community group when an event/collab/RP is published
+/**
+ * Where announcements go: topics marked in the bot panel ("📣 Ивенты" / "☢️ Ядерка") in every
+ * group Pipka has seen. Without a marked topic: events go to the group's main chat, the nuke
+ * to every topic Pipka may write in.
+ */
+function getAnnounceTargets(kind: 'events' | 'nuke'): NukeTarget[] {
+  const topics = getLittlepipSettings().topics as Record<string, any>;
+  const marked = Object.values(topics).filter(t => Array.isArray(t.announce) && t.announce.includes(kind));
+  const groups = getPipGroups();
+  const extra = process.env.TELEGRAM_GROUP_ID;
+  const allGroups = [...groups];
+  if (extra && !allGroups.some(g => String(g.chatId) === String(extra))) allGroups.push({ chatId: extra, title: extra, isForum: false, lastSeenAt: '' });
+  if (marked.length) {
+    const out: NukeTarget[] = [];
+    for (const g of allGroups) {
+      for (const t of marked) {
+        if (String(t.threadId) === 'root' || !g.isForum) out.push({ chatId: g.chatId });
+        else if (/^\d+$/.test(String(t.threadId))) out.push({ chatId: g.chatId, threadId: Number(t.threadId) });
+      }
+    }
+    return out.filter((t, i, a) => a.findIndex(x => x.chatId === t.chatId && x.threadId === t.threadId) === i).slice(0, 10);
+  }
+  return kind === 'nuke' ? planNukeTargets(groups, topics, extra) : allGroups.map(g => ({ chatId: g.chatId }));
+}
+
+function announceButtons(label: string) {
+  const url = process.env.MINI_APP_URL || process.env.APP_URL || process.env.RENDER_EXTERNAL_URL;
+  return url ? { reply_markup: { inline_keyboard: [[{ text: label, url }]] } } : {};
+}
+
+/** Sends a plain-text announcement (optionally with a picture) to the announce targets. */
+async function postAnnouncement(kind: 'events' | 'nuke', text: string, options: { photoUrl?: string; button?: string } = {}): Promise<{ delivered: number; total: number }> {
+  const targets = getAnnounceTargets(kind);
+  let delivered = 0;
+  for (const target of targets) {
+    const base = { chat_id: target.chatId, ...(target.threadId ? { message_thread_id: target.threadId } : {}) };
+    try {
+      let result: any = null;
+      if (options.photoUrl && text.length <= 1024) {
+        result = await tgApi('sendPhoto', { ...base, photo: options.photoUrl, caption: text, ...announceButtons(options.button || 'Открыть DustTown RP') });
+      }
+      if (!result?.ok) {
+        result = await tgApi('sendMessage', { ...base, text, disable_web_page_preview: true, ...announceButtons(options.button || 'Открыть DustTown RP') });
+      }
+      if (result?.ok) delivered++;
+    } catch (_) {}
+  }
+  addBotLog(delivered ? 'info' : 'error', targets.length
+    ? `${kind === 'nuke' ? '☢️ Ядерка' : '📣 Анонс'}: доставлено ${delivered}/${targets.length}`
+    : `${kind === 'nuke' ? '☢️ Ядерка' : '📣 Анонс'}: Пипка ещё не видела ни одной группы — напишите что-нибудь в группе`);
+  return { delivered, total: targets.length };
+}
+
+app.post('/api/littlepip/topics/announce', (req, res) => {
+  const { threadId, kind, enabled } = req.body || {};
+  if (!threadId || !['events', 'nuke'].includes(kind)) return res.status(400).json({ error: 'threadId и kind обязательны' });
+  const settings = setTopicAnnounce(threadId, kind, Boolean(enabled));
+  res.json({ success: true, settings: withoutTelegramBotToken(settings) });
+});
+
 app.post('/api/notify-group', async (req, res) => {
   try {
     const event = req.body?.event;
@@ -1972,81 +2018,11 @@ app.post('/api/notify-group', async (req, res) => {
       return res.status(400).json({ error: 'Event object required' });
     }
 
-    const appUrl = process.env.APP_URL || 'https://t.me/DustTown_RP_bot/app';
-    const targetChat = process.env.TELEGRAM_GROUP_ID || '@DustTownCollective';
-
-    let text = '';
-    const inlineKeyboard: any[] = [];
-
-    const formattedTime = new Date(event.startTime).toLocaleString('ru-RU', {
-      dateStyle: 'medium',
-      timeStyle: 'short'
-    });
-
-    if (event.type === 'collab') {
-      text = `🤝 **НОВОЕ СОБЫТИЕ: КОЛЛАБОРАЦИЯ С КЛАНОМ!**\n\n` +
-        `🏷 **Название:** ${event.title}\n` +
-        `👥 **Клан-партнёр:** ${event.collabClanName || 'Дружественный клан'}\n` +
-        `📍 **Локация:** ${event.location}\n` +
-        `💰 **Награда сталкерам:** +${event.rewardEquivaxes} ℰQ\n` +
-        `⏰ **Время сбора:** ${formattedTime}\n\n` +
-        `📝 **Описание:**\n${event.description}`;
-
-      inlineKeyboard.push([{ text: '🎮 Открыть событие в Mini App', web_app: { url: appUrl } }]);
-      if (event.collabClanUrl) {
-        inlineKeyboard.push([{ text: `🤝 Группа клана ${event.collabClanName || 'партнёра'}`, url: event.collabClanUrl }]);
-      }
-    } else if (event.type === 'planned_rp') {
-      text = `🌸 **НОВАЯ ЗАПЛАНИРОВАННАЯ РП-СЕССИЯ!**\n\n` +
-        `🏷 **Сессия:** ${event.title}\n` +
-        `📍 **Место действия:** ${event.location}\n` +
-        `🎭 **GM (Ведущий):** ${event.hasGM ? 'Есть GM' : 'Свободная игра'}\n` +
-        `💰 **Награда за участие:** +${event.rewardEquivaxes} ℰQ\n` +
-        `⏰ **Старт:** ${formattedTime}\n\n` +
-        `📝 **Сюжет:**\n${event.description}`;
-
-      inlineKeyboard.push([{ text: '🎮 Записаться на РП в Mini App', web_app: { url: appUrl } }]);
-    } else {
-      text = `🔥 **НОВЫЙ ИВЕНТ В ДАСТ ТАУН КОЛЕКТИВ!**\n\n` +
-        `🏷 **Ивент:** ${event.title}\n` +
-        `📍 **Локация:** ${event.location}\n` +
-        `⚔️ **Фракция:** ${event.faction}\n` +
-        `💰 **Награда:** +${event.rewardEquivaxes} ℰQ\n` +
-        `⏰ **Старт:** ${formattedTime}\n\n` +
-        `📝 **Подробности:**\n${event.description}`;
-
-      inlineKeyboard.push([{ text: '🎮 Участвовать в ивенте', web_app: { url: appUrl } }]);
-    }
-
-    let sent = false;
-    if (event.bannerUrl && event.bannerUrl.startsWith('http')) {
-      try {
-        await tgApi('sendPhoto', {
-          chat_id: targetChat,
-          photo: event.bannerUrl,
-          caption: text,
-          parse_mode: 'Markdown',
-          reply_markup: { inline_keyboard: inlineKeyboard }
-        });
-        sent = true;
-      } catch (err: any) {
-        console.warn('sendPhoto failed, falling back to sendMessage:', err.message);
-      }
-    }
-
-    if (!sent) {
-      await tgApi('sendMessage', {
-        chat_id: targetChat,
-        text,
-        parse_mode: 'Markdown',
-        reply_markup: { inline_keyboard: inlineKeyboard }
-      });
-    }
-
-    addBotLog(
-      'info',
-      `Оповещение о ${event.type === 'collab' ? 'событии-коллаборации' : event.type === 'planned_rp' ? 'РП-сессии' : 'ивенте'} «${event.title}» отправлено в группу ${targetChat}`
-    );
+    const text = formatEventAnnouncement(event);
+    const label = event.type === 'planned_rp' ? 'Записаться на РП' : event.type === 'collab' ? 'Открыть событие' : 'Участвовать';
+    const photoUrl = typeof event.bannerUrl === 'string' && event.bannerUrl.startsWith('http') ? event.bannerUrl : undefined;
+    const { delivered, total } = await postAnnouncement('events', text, { photoUrl, button: label });
+    if (!delivered) return res.status(502).json({ error: total ? 'Telegram не принял анонс' : 'Пипка ещё не видела группу' });
     res.json({ success: true });
   } catch (err: any) {
     addBotLog('error', `Ошибка отправки оповещения в группу: ${err.message}`);
@@ -2083,14 +2059,7 @@ app.post('/api/notify-completion', async (req, res) => {
       text += `💡 *Напоминание: долг автоматически списывается/погашается при поступлении новых Эквиваксов на счёт.*`;
     }
 
-    await tgApi('sendMessage', {
-      chat_id: targetChat,
-      text,
-      parse_mode: 'Markdown',
-      reply_markup: {
-        inline_keyboard: [[{ text: '🎮 Открыть Mini App', web_app: { url: appUrl } }]]
-      }
-    });
+    await postAnnouncement('events', text.replace(/\*\*/g, ''), { button: 'Открыть DustTown RP' });
 
     addBotLog('info', `Итоги и штрафы по «${eventTitle}» отправлены в группу ${targetChat}`);
     res.json({ success: true });

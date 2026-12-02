@@ -14,7 +14,7 @@ type Overview = {
   ai: { geminiKeys: number; providers: string[] };
   storage: { provider: 'firebase' | 'local'; healthy: boolean; lastError: string | null; lastSyncedAt: string | null };
 };
-type Topic = { threadId: string; title: string; permission: Permission };
+type Topic = { threadId: string; title: string; permission: Permission; announce?: Array<'events' | 'nuke'> };
 type BondRow = { userId: string; username: string; pip: number; bj: number; pipTier: string; bjTier: string; notes: string[] };
 
 const BondBar: React.FC<{ value: number; color: string }> = ({ value, color }) => (
@@ -108,6 +108,16 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
       } else {
         await adminFetch('/api/blackjack/topics/set', { method: 'POST', body: JSON.stringify({ inputLinkOrId: threadId, permission, title }) }).then(readJson);
       }
+      load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
+  const toggleAnnounce = async (t: Topic, kind: 'events' | 'nuke') => {
+    try {
+      const on = !(t.announce || []).includes(kind);
+      await adminFetch('/api/littlepip/topics/announce', { method: 'POST', body: JSON.stringify({ threadId: t.threadId, kind, enabled: on }) }).then(readJson);
       load();
     } catch (e: any) {
       setError(e.message);
@@ -221,6 +231,9 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
         </div>
         <div className="space-y-2">
           {topics.length === 0 && <p className="text-xs text-zinc-500">Топики появятся сами, когда бот увидит в них сообщения.</p>}
+          {topicBot === 'littlepip' && topics.length > 0 && (
+            <p className="text-[11px] text-zinc-500">📣 — сюда анонсы ивентов, событий и РП · ☢️ — сюда Ядерка. Без меток: анонсы в общий чат, ядерка во все вкладки, где Пипка пишет.</p>
+          )}
           {topics.map(t => (
             <div key={t.threadId} className="flex items-center gap-2 rounded-lg bg-zinc-950/60 px-3 py-2">
               <span className="min-w-0 flex-1 truncate text-xs">{t.title} <span className="text-zinc-500">#{t.threadId}</span></span>
@@ -231,6 +244,19 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
               >
                 {(Object.keys(PERMISSION_LABELS) as Permission[]).map(p => <option key={p} value={p}>{PERMISSION_LABELS[p]}</option>)}
               </select>
+              {topicBot === 'littlepip' && (['events', 'nuke'] as const).map(kind => {
+                const on = (t.announce || []).includes(kind);
+                return (
+                  <button
+                    key={kind}
+                    onClick={() => toggleAnnounce(t, kind)}
+                    title={kind === 'events' ? 'Сюда идут анонсы ивентов, событий и РП' : 'Сюда идёт Ядерка'}
+                    className={`rounded-md border px-1.5 py-1 text-xs ${on ? (kind === 'nuke' ? 'border-red-500 bg-red-500/20' : 'border-amber-400 bg-amber-400/20') : 'border-zinc-700 opacity-50'}`}
+                  >
+                    {kind === 'events' ? '📣' : '☢️'}
+                  </button>
+                );
+              })}
               <button onClick={() => removeTopic(topicBot, t.threadId)} className="p-1 text-zinc-500 hover:text-red-400" aria-label="Удалить">
                 <Trash2 className="h-4 w-4" />
               </button>

@@ -15,6 +15,8 @@ export interface TelegramTopicConfig {
   permission: TopicPermission;
   enabled: boolean;
   notes?: string;
+  /** Marked in the bot panel: event/RP announcements and/or the nuke go to this topic. */
+  announce?: Array<'events' | 'nuke'>;
 }
 
 export interface LittlepipSettings {
@@ -332,8 +334,20 @@ export function setTopicConfig(
     title: title || existing?.title || (key === 'root' ? 'Главная ветка' : `Топик #${key}`),
     permission,
     enabled,
-    notes: notes || existing?.notes || (permission === 'read_only' ? 'Только чтение: сбор фактов в память' : 'Активный диалог')
+    notes: notes || existing?.notes || (permission === 'read_only' ? 'Только чтение: сбор фактов в память' : 'Активный диалог'),
+    ...(existing?.announce?.length ? { announce: existing.announce } : {})
   };
+  saveSettings(activeSettings);
+  return { ...activeSettings };
+}
+
+/** Mark/unmark a topic as the place for event announcements or the nuke. */
+export function setTopicAnnounce(threadId: number | string, kind: 'events' | 'nuke', enabled: boolean): LittlepipSettings {
+  const key = String(threadId);
+  const topic = activeSettings.topics[key] || registerDiscoveredTopic(key);
+  const set = new Set(topic.announce || []);
+  if (enabled) set.add(kind); else set.delete(kind);
+  topic.announce = [...set];
   saveSettings(activeSettings);
   return { ...activeSettings };
 }
