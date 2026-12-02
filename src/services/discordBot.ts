@@ -164,6 +164,20 @@ export async function startDiscordBot(): Promise<void> {
   }
 }
 
+/** Avatar URL of a Discord user found by username on the servers Pipka is in. */
+export async function findDiscordAvatar(username: string): Promise<string | null> {
+  if (!client?.isReady()) return null;
+  const name = username.trim().replace(/^@/, '').toLowerCase();
+  for (const guild of client.guilds.cache.values()) {
+    try {
+      const found = await guild.members.search({ query: name, limit: 5 });
+      const member = found.find(m => m.user.username.toLowerCase() === name);
+      if (member) return member.user.displayAvatarURL({ extension: 'png', size: 256 });
+    } catch (_) {}
+  }
+  return null;
+}
+
 /** Sends a push message to every Discord channel bound to this kind. Returns how many got it. */
 export async function sendDiscordPush(kind: PushKind, text: string): Promise<number> {
   if (!client?.isReady()) return 0;

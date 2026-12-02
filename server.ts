@@ -90,7 +90,7 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
-import { getDiscordStatus, sendDiscordPush, startDiscordBot } from './src/services/discordBot';
+import { findDiscordAvatar, getDiscordStatus, sendDiscordPush, startDiscordBot } from './src/services/discordBot';
 import { checkOrClaim, createSession, findProfileForLogin, hasPassword, isValidPassword, isValidUsername, normalizeUsername, reloadWebAuth, resetProfilePassword, resolveSession, revokeSession } from './src/services/webAuth';
 import { allowBotToBotReply, isBot, mentionsBot, setBotIdentity } from './src/services/botRegistry';
 import { seedDefaultCases } from './src/services/defaultCases';
@@ -848,6 +848,7 @@ function registerOrUpdateUser(user: { id: number | string; first_name?: string; 
   if (firebaseConnected) {
     firebaseCloudStore.saveSingleProfile(profile).catch(() => {});
   }
+  if (isDefaultAvatar(profile.avatarUrl)) void assignPlatformAvatar(profile.id);
   return { profile, data };
 }
 
@@ -1819,6 +1820,74 @@ app.get('/api/chat/nuke-alerts', (req, res) => {
   }
 });
 
+// ===== Avatars from Telegram / Discord =====
+const DEFAULT_AVATAR_MARK = 'photo-1535713875002';
+const isDefaultAvatar = (url?: string) => !url || url.includes(DEFAULT_AVATAR_MARK);
+const AVATAR_DIR = path.join(process.cwd(), 'data', 'avatars');
+const avatarFetches = new Map<string, Promise<boolean>>();
+const noTelegramPhotoUntil = new Map<string, number>();
+
+/** Downloads a Telegram user's current profile photo to data/avatars (cached for a day). */
+async function fetchTelegramAvatar(tgId: string): Promise<boolean> {
+  const file = path.join(AVATAR_DIR, `tg_${tgId}.jpg`);
+  try {
+    if (fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < 24 * 3600 * 1000) return true;
+  } catch (_) {}
+  const token = getTelegramBotToken();
+  if (!token) return false;
+  if ((noTelegramPhotoUntil.get(tgId) || 0) > Date.now()) return false;
+  const photos = await tgApi('getUserProfilePhotos', { user_id: Number(tgId), limit: 1 }).catch(() => null);
+  const sizes = photos?.result?.photos?.[0];
+  if (!Array.isArray(sizes) || !sizes.length) {
+    noTelegramPhotoUntil.set(tgId, Date.now() + 6 * 3600 * 1000); // hidden or no photo: ask again later
+    return false;
+  }
+  const pick = sizes.find((sz: any) => sz.width >= 300) || sizes[sizes.length - 1];
+  const meta = await tgApi('getFile', { file_id: pick.file_id }).catch(() => null);
+  const filePath = meta?.result?.file_path;
+  if (!filePath) return false;
+  const resp = await fetch(`https://api.telegram.org/file/bot${token}/${filePath}`, { signal: AbortSignal.timeout(10000) });
+  if (!resp.ok) return false;
+  fs.mkdirSync(AVATAR_DIR, { recursive: true });
+  fs.writeFileSync(file, Buffer.from(await resp.arrayBuffer()));
+  return true;
+}
+
+app.get('/api/avatar/tg/:tgId', async (req, res) => {
+  const tgId = String(req.params.tgId);
+  if (!/^\d{3,15}$/.test(tgId)) return res.status(400).end();
+  try {
+    if (!avatarFetches.has(tgId)) avatarFetches.set(tgId, fetchTelegramAvatar(tgId).finally(() => setTimeout(() => avatarFetches.delete(tgId), 60000)));
+    const ok = await avatarFetches.get(tgId);
+    if (!ok) return res.status(404).end();
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(path.join(AVATAR_DIR, `tg_${tgId}.jpg`));
+  } catch {
+    res.status(404).end();
+  }
+});
+
+/** Gives a profile that still has the default picture its Telegram or Discord avatar. */
+async function assignPlatformAvatar(profileId: string): Promise<void> {
+  const data = getOrInitData();
+  const profile = (data.profiles || []).find((p: any) => p?.id === profileId);
+  if (!profile || !isDefaultAvatar(profile.avatarUrl)) return;
+  let url: string | null = null;
+  if (profile.loginPlatform === 'discord' || profile.discordUsername) {
+    url = await findDiscordAvatar(profile.discordUsername || String(profile.username || '').replace(/^ds:/, '')).catch(() => null);
+  }
+  if (!url) {
+    const tgId = profile.telegramId || resolveTelegramUserId(profile.username || '');
+    if (tgId && await fetchTelegramAvatar(String(tgId)).catch(() => false)) url = `/api/avatar/tg/${tgId}`;
+  }
+  if (!url) return;
+  const fresh = getOrInitData();
+  const target = (fresh.profiles || []).find((p: any) => p?.id === profileId);
+  if (!target || !isDefaultAvatar(target.avatarUrl)) return;
+  target.avatarUrl = url;
+  saveData(fresh);
+}
+
 // ===== Website login (Telegram / Discord username + nickname + 8-digit recovery password) =====
 app.post('/api/auth/login', (req, res) => {
   try {
@@ -1869,6 +1938,7 @@ app.post('/api/auth/login', (req, res) => {
     saveData(data);
 
     const token = createSession(profile.id, typeof device === 'string' ? device : undefined);
+    void assignPlatformAvatar(profile.id);
     res.json({ success: true, token, profileId: profile.id, isNew, fullData: data });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -3609,6 +3679,12 @@ async function startServer() {
       }
       void startBotWithRetry('Blackjack', () => startBlackjackPolling({ resolveUserId: resolveTelegramUserId }));
       void startDiscordBot();
+      // Once the bots are up: give every profile still on the default picture its platform avatar.
+      setTimeout(() => {
+        for (const p of (getOrInitData().profiles || [])) {
+          if (p?.id && isDefaultAvatar(p.avatarUrl)) void assignPlatformAvatar(p.id).catch(() => {});
+        }
+      }, 20000);
     } else {
       console.log('ℹ️ Running in preview: Telegram Bot Polling idle (Can be toggled via Admin Panel)');
     }
