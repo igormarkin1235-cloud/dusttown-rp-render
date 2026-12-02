@@ -1123,3 +1123,23 @@ export async function notifyTelegramGroupAboutCompletion(reportData: {
     return false;
   }
 }
+
+
+// ===== Website login session (one token per device) =====
+const SESSION_KEY = 'dt_session_token';
+export function getSessionToken(): string | null {
+  try { return localStorage.getItem(SESSION_KEY); } catch { return null; }
+}
+export function setSessionToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(SESSION_KEY, token);
+    else localStorage.removeItem(SESSION_KEY);
+  } catch { /* storage may be blocked */ }
+}
+/** Telegram initData when opened inside Telegram, otherwise the website session. */
+export function authHeaders(): Record<string, string> {
+  const initData = (typeof window !== 'undefined' && (window as any).Telegram?.WebApp?.initData) || '';
+  if (initData) return { Authorization: `tma ${initData}` };
+  const token = getSessionToken();
+  return token ? { Authorization: `Session ${token}` } : {};
+}

@@ -55,7 +55,7 @@ export const ProfilesTopBar: React.FC<ProfilesTopBarProps> = ({
   const filtered = uniqueProfiles.filter(
     p =>
       (p.displayName || '').toLowerCase().includes(search.toLowerCase()) ||
-      (p.username || '').toLowerCase().includes(search.toLowerCase())
+      (p.displayName || '').toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -117,7 +117,7 @@ export const ProfilesTopBar: React.FC<ProfilesTopBarProps> = ({
                       ? 'bg-amber-500/10 text-amber-200'
                       : 'bg-zinc-950/80 hover:bg-zinc-900/90 text-zinc-300 hover:text-white')
                   }`}
-                  title={`Открыть профиль: ${profile.displayName} (${profile.username})`}
+                  title={`Открыть профиль: ${profile.displayName}`}
                 >
                   {/* Rank Badge */}
                   <div className="relative flex flex-col items-center shrink-0">
@@ -164,7 +164,7 @@ export const ProfilesTopBar: React.FC<ProfilesTopBarProps> = ({
                     </div>
 
                     <div className="flex items-center gap-1.5 text-[10px] text-zinc-400 font-mono-pip -mt-0.5">
-                      <span className="truncate max-w-[70px] text-zinc-500">{profile.username || '@id'}</span>
+                      <span className="truncate max-w-[70px] text-zinc-500">{profile.loginPlatform === 'discord' ? 'Discord' : 'Telegram'}</span>
                       <span className="text-zinc-600">•</span>
                       <span className="text-amber-400/90 font-bold flex items-center gap-0.5">
                         <Flame className="w-2.5 h-2.5 text-amber-400" />

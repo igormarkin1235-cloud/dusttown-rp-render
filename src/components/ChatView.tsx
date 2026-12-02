@@ -142,7 +142,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const visibleProfiles = profiles
     .filter(profile => profile.id !== currentUser.id)
-    .filter(profile => `${profile.displayName} ${profile.username}`.toLowerCase().includes(search.toLowerCase()))
+    .filter(profile => `${profile.displayName}`.toLowerCase().includes(search.toLowerCase()))
     .sort((left, right) => left.displayName.localeCompare(right.displayName));
 
   const submitMessage = async (event: React.FormEvent) => {
@@ -253,7 +253,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 <AvatarWithFrame avatarUrl={profile.avatarUrl} frameId={profile.activeAvatarFrame} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold text-zinc-100">{profile.displayName}</span>
-                  <span className="block truncate text-xs text-zinc-500">{profile.username}</span>
+                  <span className="block truncate text-xs text-zinc-500">{profile.loginPlatform === 'discord' ? 'Discord' : 'Telegram'}</span>
                 </span>
                 <MessageCircle className="h-4 w-4 text-cyan-300" />
               </button>

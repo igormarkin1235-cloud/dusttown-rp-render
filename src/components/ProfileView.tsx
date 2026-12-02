@@ -48,6 +48,7 @@ import { syncTelegramAvatar } from '../services/storage';
 
 interface ProfileViewProps {
   currentUser: UserProfile;
+  onLogout?: () => void;
   awards: Award[];
   characters: CharacterSheet[];
   achievements?: Achievement[];
@@ -64,6 +65,7 @@ interface ProfileViewProps {
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   currentUser,
+  onLogout,
   awards,
   characters,
   achievements = [],
@@ -202,6 +204,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {onLogout && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-xs">
+          <span className="truncate text-zinc-400">
+            Вход: {currentUser.loginPlatform === 'discord' ? `Discord · ${currentUser.discordUsername || currentUser.username}` : `Telegram · ${currentUser.username}`}
+          </span>
+          <button onClick={onLogout} className="shrink-0 rounded-lg border border-zinc-700 px-2.5 py-1 text-zinc-300 hover:bg-zinc-800">Выйти</button>
+        </div>
+      )}
       {/* Profile Card Container with Theme and Applied Cosmetics */}
       <div
         className={`relative rounded-3xl p-6 sm:p-8 border shadow-2xl transition-all duration-500 overflow-hidden ${

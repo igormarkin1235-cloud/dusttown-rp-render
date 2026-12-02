@@ -662,3 +662,11 @@
 .legendary-frame-alicorn::before { background: conic-gradient(#fef3c7, #f59e0b, #fef3c7, #a855f7, #fef3c7); animation-duration: 8s; }
 .legendary-frame::after { content: ''; position: absolute; inset: 3px; border-radius: 13px; background: #000; z-index: 0; }
 .legendary-frame + div { z-index: 1; }
+
+/* ===== Boot terminal ===== */
+.boot-dots::after { content: ''; animation: boot-dots 0.9s steps(4, end) infinite; }
+@keyframes boot-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75%, 100% { content: '...'; } }
+.boot-wipe { height: 0; animation: boot-wipe 0.9s linear forwards; display: flex; flex-direction: column; }
+.boot-wipe > div:first-child { flex: 1; }
+.boot-wipe-edge { font-size: 14px; line-height: 14px; }
+@keyframes boot-wipe { from { height: 0; } to { height: 100%; } }

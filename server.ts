@@ -90,6 +90,7 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
+import { checkOrClaim, createSession, findProfileForLogin, hasPassword, isValidPassword, isValidUsername, normalizeUsername, reloadWebAuth, resetProfilePassword, resolveSession, revokeSession } from './src/services/webAuth';
 import { allowBotToBotReply, isBot, mentionsBot, setBotIdentity } from './src/services/botRegistry';
 import { seedDefaultCases } from './src/services/defaultCases';
 import { spinWheel, nextSpinAt as wheelNextSpinAt } from './src/services/dailyWheel';
@@ -122,6 +123,17 @@ app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 function requireTelegramAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
   const authorization = req.header('Authorization') || '';
+  // Website login: "Session <token>" → profile; owner and in-app admins may use the panel.
+  if (authorization.startsWith('Session ')) {
+    const profileId = resolveSession(authorization.slice(8).trim());
+    const data = profileId ? getOrInitData() : null;
+    const profile = data?.profiles?.find((p: any) => p?.id === profileId);
+    const uname = String(profile?.username || '').toLowerCase();
+    const isAppAdmin = uname === '@mrwhitepio' || (data?.admins || []).some((a: any) => String(a?.username || '').toLowerCase() === uname) || isAuthorizedBlackjackAdmin(uname);
+    if (!profile) return res.status(401).json({ error: 'Сессия истекла — войдите заново' });
+    if (!isAppAdmin) return res.status(403).json({ error: 'Недостаточно прав для управления ботами' });
+    return next();
+  }
   const initData = authorization.startsWith('tma ') ? authorization.slice(4) : '';
   const user = verifyTelegramWebAppInitData(initData, TELEGRAM_BOT_TOKEN || '');
   if (!user) {
@@ -695,6 +707,7 @@ async function initializeFirebasePersistence() {
         reloadLittlepipReputation();
         reloadBlackjackMemory();
         reloadBotBond();
+        reloadWebAuth();
       }
       botStateSync.start();
       startTopicArchiveSync((docId, meta, items) => firebaseCloudStore.appendTopicArchive(docId, meta, items));
@@ -1792,6 +1805,90 @@ app.get('/api/chat/nuke-alerts', (req, res) => {
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// ===== Website login (Telegram / Discord username + nickname + 8-digit recovery password) =====
+app.post('/api/auth/login', (req, res) => {
+  try {
+    const { platform, username, nickname, password, device } = req.body || {};
+    if (platform !== 'telegram' && platform !== 'discord') return res.status(400).json({ error: 'Выберите Telegram или Discord' });
+    const name = normalizeUsername(username);
+    if (!isValidUsername(platform, name)) return res.status(400).json({ error: platform === 'telegram' ? 'Юзернейм Telegram: 4–32 символа, латиница, цифры и _' : 'Юзернейм Discord: 2–32 символа, латиница, цифры, _ и .' });
+    if (!isValidPassword(password)) return res.status(400).json({ error: 'Пароль восстановления — ровно 8 цифр' });
+    const nick = String(nickname || '').trim().replace(/\s+/g, ' ');
+    const data = getOrInitData();
+    data.profiles = Array.isArray(data.profiles) ? data.profiles : [];
+    let profile = findProfileForLogin(data.profiles, platform, name);
+    const isNew = !profile;
+
+    if (profile) {
+      const check = checkOrClaim(profile.id, String(password));
+      if (check === 'wrong_password') {
+        return res.status(403).json({ error: 'У этого профиля уже есть пароль. Введите правильный пароль восстановления.', code: 'wrong_password' });
+      }
+    } else {
+      if (nick.length < 2 || nick.length > 24) return res.status(400).json({ error: 'Никнейм — от 2 до 24 символов' });
+      const isOwnerName = platform === 'telegram' && name === 'mrwhitepio';
+      profile = {
+        id: `web_${platform === 'telegram' ? 'tg' : 'ds'}_${name}`,
+        username: platform === 'telegram' ? `@${name}` : `ds:${name}`,
+        ...(platform === 'discord' ? { discordUsername: name } : {}),
+        displayName: nick,
+        avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
+        bio: 'Выживший в Пустоши DustTown.',
+        equivaxes: isOwnerName ? 9999999 : 150,
+        isInfiniteEquivaxes: isOwnerName,
+        joinedAt: new Date().toISOString(),
+        eventsAttended: 0,
+        plannedRpsAttended: 0,
+        inventory: []
+      };
+      data.profiles.push(profile);
+      checkOrClaim(profile.id, String(password));
+    }
+
+    if (nick && nick.length >= 2 && nick.length <= 24) {
+      const taken = data.profiles.some((p: any) => p && p.id !== profile.id && String(p.displayName || '').toLowerCase() === nick.toLowerCase());
+      if (taken && isNew) return res.status(409).json({ error: 'Такой никнейм уже занят' });
+      if (!taken) profile.displayName = nick;
+    }
+    profile.loginPlatform = platform;
+    profile.lastLoginAt = new Date().toISOString();
+    saveData(data);
+
+    const token = createSession(profile.id, typeof device === 'string' ? device : undefined);
+    res.json({ success: true, token, profileId: profile.id, isNew, fullData: data });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/auth/session', (req, res) => {
+  const profileId = resolveSession(req.body?.token);
+  const data = getOrInitData();
+  const profile = profileId ? (data.profiles || []).find((p: any) => p?.id === profileId) : null;
+  if (!profile) return res.status(401).json({ error: 'Сессия не найдена — войдите заново' });
+  res.json({ success: true, profileId: profile.id, fullData: data });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  if (req.body?.token) revokeSession(String(req.body.token));
+  res.json({ success: true });
+});
+
+app.post('/api/auth/check', (req, res) => {
+  const { platform, username } = req.body || {};
+  if (platform !== 'telegram' && platform !== 'discord') return res.json({ exists: false, protected: false });
+  const profile = findProfileForLogin(getOrInitData().profiles || [], platform, normalizeUsername(username));
+  res.json({ exists: Boolean(profile), protected: Boolean(profile && hasPassword(profile.id)), nickname: profile?.displayName || null });
+});
+
+// Owner/admin: drop a profile's password so the rightful player can claim it again.
+app.post('/api/bot/auth-reset', (req, res) => {
+  const { profileId } = req.body || {};
+  if (!profileId) return res.status(400).json({ error: 'profileId обязателен' });
+  resetProfilePassword(String(profileId));
+  res.json({ success: true });
 });
 
 // Mini App activity slowly warms both bots up to the player (max 50, max 6 points a day).

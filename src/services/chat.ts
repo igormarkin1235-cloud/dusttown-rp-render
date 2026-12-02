@@ -1,10 +1,10 @@
 import { ChatMessage, NukeBroadcastAlert } from '../types';
+import { authHeaders } from './storage';
 
 function telegramAuthHeaders(json = false): Record<string, string> {
-  const initData = (window as any).Telegram?.WebApp?.initData || '';
   return {
     ...(json ? { 'Content-Type': 'application/json' } : {}),
-    Authorization: `tma ${initData}`
+    ...authHeaders()
   };
 }
 

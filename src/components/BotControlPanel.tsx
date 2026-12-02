@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { authHeaders } from '../services/storage';
 import { Bot, Shield, Play, Square, RefreshCw, Trash2, Database, Cpu, AlertTriangle, CheckCircle2, ArrowLeft } from 'lucide-react';
 
 interface BotControlPanelProps {
@@ -33,7 +34,7 @@ const adminFetch = (input: string, init: RequestInit = {}) =>
   fetch(input, {
     ...init,
     headers: {
-      Authorization: `tma ${(window as any).Telegram?.WebApp?.initData || ''}`,
+      ...authHeaders(),
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
       ...((init.headers as Record<string, string>) || {})
     }
@@ -78,7 +79,7 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
       setError(null);
     } catch (e: any) {
       setError(e.message === 'Требуется действующая авторизация Telegram Mini App'
-        ? 'Откройте приложение кнопкой в чате с Пипкой в Telegram — в браузере панель недоступна.'
+        ? 'Войдите в приложение заново — сессия не найдена.'
         : e.message);
     }
   }, []);

@@ -76,7 +76,7 @@ const DEFAULT_TRACKS: RadioTrack[] = [
 export const RadioMusicPlayer: React.FC<RadioMusicPlayerProps> = ({ username = 'сталкер' }) => {
   const [tracks, setTracks] = useState<RadioTrack[]>(DEFAULT_TRACKS);
   const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(true); // Autoplay on app start
+  const [isPlaying, setIsPlaying] = useState(false); // No autoplay: the player starts only when the user presses play
   const [isMuted, setIsMuted] = useState(false);
   // Retractable on the left; collapsed by default on phones so it does not cover the page.
   const [isExpanded, setIsExpanded] = useState(() => typeof window === 'undefined' || window.innerWidth >= 768);
@@ -489,7 +489,7 @@ export const RadioMusicPlayer: React.FC<RadioMusicPlayerProps> = ({ username = '
         >
           <iframe
             ref={iframeRef}
-            src={`https://www.youtube-nocookie.com/embed/${currentTrack.id}?autoplay=1&enablejsapi=1&playsinline=1&controls=1&modestbranding=1&rel=0`}
+            src={`https://www.youtube-nocookie.com/embed/${currentTrack.id}?autoplay=${isPlaying ? 1 : 0}&enablejsapi=1&playsinline=1&controls=1&modestbranding=1&rel=0`}
             title={currentTrack.title}
             className="w-full h-full"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"

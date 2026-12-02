@@ -22,6 +22,8 @@ import {
 } from './types';
 import {
   loadAppState,
+  getSessionToken,
+  setSessionToken,
   saveAppState,
   fetchServerState,
   syncUserWithServer,
@@ -64,6 +66,8 @@ import { NotificationModal } from './components/NotificationModal';
 import { ChatView, NukeBroadcastOverlay } from './components/ChatView';
 import { PatchManagerBar } from './components/PatchManagerBar';
 import { DailyWheel } from './components/DailyWheel';
+import { LoginScreen, LoginResult } from './components/LoginScreen';
+import { BootScreen } from './components/BootScreen';
 import { installGlobalButtonSounds, setButtonSoundsEnabled } from './services/uiSound';
 import {
   Smartphone,
@@ -125,6 +129,45 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('events');
   const [viewMode, setViewMode] = useState<'miniapp' | 'bot_panel' | 'split'>('miniapp');
   const [isWheelOpen, setIsWheelOpen] = useState(false);
+  // Website login: 'checking' (restoring the device session) → 'login' → 'boot' (terminal) → 'ready'
+  const [authPhase, setAuthPhase] = useState<'checking' | 'login' | 'boot' | 'ready'>('checking');
+
+  const applyLogin = (profileId: string, fullData: AppStateData | null) => {
+    if (fullData) setAppState(fullData);
+    setCurrentUserId(profileId);
+    try { localStorage.setItem('dt_current_user_id', profileId); } catch (_) {}
+    const prof = fullData?.profiles?.find((p: any) => p?.id === profileId);
+    try {
+      if ((prof?.username || '').toLowerCase() === '@mrwhitepio') sessionStorage.setItem('dt_owner_unlocked', 'true');
+      else sessionStorage.removeItem('dt_owner_unlocked');
+    } catch (_) {}
+    setAuthPhase('boot');
+  };
+
+  useEffect(() => {
+    const token = getSessionToken();
+    if (!token) { setAuthPhase('login'); return; }
+    fetch('/api/auth/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) })
+      .then(async r => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.profileId) throw new Error('no session');
+        applyLogin(data.profileId, data.fullData);
+      })
+      .catch(() => { setSessionToken(null); setAuthPhase('login'); });
+  }, []);
+
+  const handleLoggedIn = (result: LoginResult) => {
+    setSessionToken(result.token);
+    applyLogin(result.profileId, result.fullData);
+  };
+
+  const handleLogout = () => {
+    const token = getSessionToken();
+    if (token) fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }).catch(() => {});
+    setSessionToken(null);
+    try { sessionStorage.removeItem('dt_owner_unlocked'); localStorage.removeItem('dt_current_user_id'); } catch (_) {}
+    setAuthPhase('login');
+  };
 
   // Dev / Bot / Patch panel visibility for Owner
   const [isTopDevPanelVisible, setIsTopDevPanelVisible] = useState<boolean>(() => {
@@ -200,18 +243,9 @@ export default function App() {
           }
         }
 
-        if (tgUser) {
-          // Auto-register and sync this Telegram user with server
-          const { profile, fullData } = await syncUserWithServer(tgUser);
-          if (isMounted) {
-            if (fullData) {
-              setAppState(fullData);
-            }
-            if (profile) {
-              setCurrentUserId(profile.id);
-              localStorage.setItem('dt_current_user_id', profile.id);
-            }
-          }
+        if (false && tgUser) {
+          // Kept for reference: the profile is now chosen by the website login (username + password).
+          await syncUserWithServer(tgUser);
         } else {
           // Regular browser environment: load shared database from server
           const serverData = await fetchServerState();
@@ -1544,8 +1578,23 @@ export default function App() {
   const activeEventsCount = appState.events.filter(e => e.type === 'event' && !e.isCompleted).length;
   const activePlannedRpsCount = appState.events.filter(e => e.type === 'planned_rp' && !e.isCompleted).length;
 
+  if (authPhase === 'checking') {
+    return <div className="min-h-[100dvh] bg-black" />;
+  }
+  if (authPhase === 'login') {
+    return <LoginScreen onLoggedIn={handleLoggedIn} />;
+  }
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col relative selection:bg-amber-500 selection:text-black">
+      {authPhase === 'boot' && currentUser && (
+        <BootScreen
+          profile={currentUser}
+          appState={appState}
+          role={isOwner ? 'owner' : isAdmin ? 'admin' : 'user'}
+          onDone={() => setAuthPhase('ready')}
+        />
+      )}
       <NukeBroadcastOverlay />
       {isWheelOpen && currentUser && (
         <DailyWheel currentUser={currentUser} onClose={() => setIsWheelOpen(false)} onStateUpdate={data => setAppState(data)} />
@@ -1732,6 +1781,7 @@ export default function App() {
                 )}
                 {activeTab === 'profile' && (
                   <ProfileView
+                    onLogout={handleLogout}
                     currentUser={currentUser}
                     awards={appState.awards}
                     characters={appState.characters}
@@ -1974,6 +2024,7 @@ export default function App() {
               )}
               {activeTab === 'profile' && (
                 <ProfileView
+                  onLogout={handleLogout}
                   currentUser={currentUser}
                   awards={appState.awards}
                   characters={appState.characters}

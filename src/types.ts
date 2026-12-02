@@ -78,6 +78,9 @@ export interface UserProfile {
   hasVip?: boolean;
   vipExpiresAt?: string;
   lastWheelSpinAt?: string;
+  loginPlatform?: 'telegram' | 'discord';
+  discordUsername?: string;
+  lastLoginAt?: string;
   wheelHistory?: Array<{ at: string; rarity: string; label: string }>;
   preReleaseFromRelic?: boolean;
   hasTraderLicense?: boolean;
