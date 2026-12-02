@@ -87,6 +87,7 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
+import { grantActivityBond, getAllBonds, adjustBond, reloadBotBond, bondTier } from './src/services/botBond';
 import { classifyLoggedError, rememberOwner, reportIncident, setAlertSender } from './src/services/ownerAlerts';
 import { setErrorHook } from './src/services/serverLog';
 import { rememberPipGroup, getPipGroups, planNukeTargets } from './src/services/pipGroups';
@@ -657,6 +658,7 @@ async function initializeFirebasePersistence() {
         reloadLittlepipMemory();
         reloadLittlepipReputation();
         reloadBlackjackMemory();
+        reloadBotBond();
       }
       botStateSync.start();
     }
@@ -1560,6 +1562,25 @@ app.post('/api/bot/start', async (req, res) => {
   }
 });
 
+// Player ↔ bot stats (1–100) for the bot panel.
+app.get('/api/bot/reputation', (req, res) => {
+  res.json({
+    players: getAllBonds().map(r => ({
+      ...r,
+      pip: Math.round(r.pip),
+      bj: Math.round(r.bj),
+      pipTier: bondTier(r.pip).title,
+      bjTier: bondTier(r.bj).title
+    }))
+  });
+});
+app.post('/api/bot/reputation/adjust', (req, res) => {
+  const { userId, username, bot, delta } = req.body || {};
+  if (!userId || !['pip', 'bj', 'both'].includes(bot)) return res.status(400).json({ error: 'userId и bot обязательны' });
+  const rec = adjustBond(bot, userId, username || String(userId), Number(delta) || 0, 'решение админа');
+  res.json({ success: true, player: rec });
+});
+
 // One call for the simplified bot panel in the Mini App.
 app.get('/api/bot/overview', (req, res) => {
   const bj = getBlackjackBotStatus();
@@ -1710,6 +1731,46 @@ app.get('/api/chat/nuke-alerts', (req, res) => {
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// Mini App activity slowly warms both bots up to the player (max 50, max 6 points a day).
+const ACTIVITY_POINTS: Record<string, number> = {
+  '/api/user/sync': 2,
+  '/api/chat/send': 1,
+  '/api/chat/messages': 1,
+  '/api/handshake/join-event': 1,
+  '/api/handshake/buy-item': 1,
+  '/api/handshake/open-case': 1,
+  '/api/events/join': 1,
+  '/api/artworks/add': 2,
+  '/api/artworks/like': 1,
+  '/api/artworks/tip': 1,
+  '/api/wheel/spin': 1
+};
+function telegramIdOfProfile(profile: any): string | null {
+  if (!profile) return null;
+  if (profile.telegramId) return String(profile.telegramId);
+  const m = String(profile.id || profile.userId || '').match(/tg_user_(\d+)/);
+  return m ? m[1] : null;
+}
+app.use(Object.keys(ACTIVITY_POINTS), (req, res, next) => {
+  if (req.method !== 'POST') return next();
+  res.on('finish', () => {
+    if (res.statusCode >= 300) return;
+    try {
+      const body = req.body || {};
+      let tgId: string | null = body.tgUser?.id ? String(body.tgUser.id) : null;
+      let username = body.tgUser?.username ? `@${body.tgUser.username}` : '';
+      if (!tgId) {
+        const pid = body.senderId || body.userId || body.profileId;
+        const profile = (getOrInitData().profiles || []).find((p: any) => p && (p.id === pid || p.userId === pid));
+        tgId = telegramIdOfProfile(profile);
+        username = profile?.username || username;
+      }
+      if (tgId) grantActivityBond(tgId, username || tgId, ACTIVITY_POINTS[req.baseUrl || req.path] ?? 1);
+    } catch (_) {}
+  });
+  next();
 });
 
 // Send Chat Message or Nuclear Strike.

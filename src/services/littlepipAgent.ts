@@ -60,6 +60,7 @@ import {
   getLittlepipMemeCatalog,
   LittlepipMeme
 } from './littlepipMemes';
+import { bondTier, evaluateBondMessage, formatBondPrompt, getAllBonds, getBond } from './botBond';
 import { extractMemeQuery, findMemeForQuery } from './memeSearch';
 
 // Стабильный стек моделей
@@ -384,7 +385,8 @@ export function buildLittlepipPrompt(
   }
 
   // Контекст репутации игрока
-  const reputationContext = formatReputationPromptContext(userId, username, isSenderAdmin, isSenderOwner);
+  const reputationContext = formatBondPrompt('pip', userId, username) +
+    (isSenderOwner ? ' Это создатель проекта @MrWhitePio.' : isSenderAdmin ? ' Это админ чата.' : '');
   promptText += `\n\n${reputationContext}`;
 
   // Мемные подсказки
@@ -606,13 +608,7 @@ export async function handleLittlepipUpdate(
   if (topicPerms.canRead) recordDialogueMessage(chatId, threadId || 'root', username, cleanText);
 
   // Обновление репутации игрока (запоминает поведение даже в read-only топиках)
-  evaluateMessageReputation(
-    userId,
-    username,
-    cleanText,
-    Boolean(ctx.isSenderAdmin),
-    Boolean(ctx.isSenderOwner)
-  );
+  evaluateBondMessage('pip', userId, username, cleanText, Boolean(command) || hasPipMention(cleanText) || ctx.chatType === 'private' || Boolean(ctx.replyToMessage?.from?.is_bot));
 
   // Если топик настроен как "ТОЛЬКО ЧТЕНИЕ" (read_only) — Пипка запоминает инфу в отдельный файл .littlepip_memory.json, но НЕ пишет!
   if (!topicPerms.canWrite && !canActivateCurrentTopic) {
@@ -666,14 +662,21 @@ export async function handleLittlepipUpdate(
 
   // 1. КОМАНДА /pip_rep — Досье репутации игрока
   if (command && ['pip_rep', 'rep', 'my_rep'].includes(command)) {
-    const repReport = generateReputationReport(userId, username);
+    const rec = getBond(userId, username);
+    const repReport = `📊 ${username}\n` +
+      `📻 Пипка: ${Math.round(rec.pip)}/100 — ${bondTier(rec.pip).title}\n` +
+      `🛡 Блэкджек: ${Math.round(rec.bj)}/100 — ${bondTier(rec.bj).title}\n` +
+      `Чем выше — тем добрее и веселее боты. Активность в приложении поднимает до 50, дальше — общением.`;
     await sendMessageFn(chatId, repReport, sendOpts);
     return { handled: true, replyText: repReport };
   }
 
   // 2. КОМАНДА /pip_top — Доска почета и розыска
   if (command && ['pip_top', 'top_rep', 'pip_leaderboard'].includes(command)) {
-    const topReport = getReputationLeaderboard();
+    const top = getAllBonds().slice(0, 10);
+    const topReport = top.length
+      ? `🏆 Лучшие отношения с ботами:\n${top.map((r, i) => `${i + 1}. ${r.username} — 📻 ${Math.round(r.pip)} · 🛡 ${Math.round(r.bj)}`).join('\n')}`
+      : 'Пока никого нет в рейтинге.';
     await sendMessageFn(chatId, topReport, sendOpts);
     return { handled: true, replyText: topReport };
   }

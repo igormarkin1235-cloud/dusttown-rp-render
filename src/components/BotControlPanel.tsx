@@ -15,6 +15,13 @@ type Overview = {
   storage: { provider: 'firebase' | 'local'; healthy: boolean; lastError: string | null; lastSyncedAt: string | null };
 };
 type Topic = { threadId: string; title: string; permission: Permission };
+type BondRow = { userId: string; username: string; pip: number; bj: number; pipTier: string; bjTier: string; notes: string[] };
+
+const BondBar: React.FC<{ value: number; color: string }> = ({ value, color }) => (
+  <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+    <div className={`h-full ${color}`} style={{ width: `${Math.max(1, Math.min(100, value))}%` }} />
+  </div>
+);
 
 const PERMISSION_LABELS: Record<Permission, string> = {
   read_write: '💬 Отвечает',
@@ -53,14 +60,18 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
   const [topicBot, setTopicBot] = useState<'littlepip' | 'blackjack'>('littlepip');
   const [newTopic, setNewTopic] = useState('');
   const [newPermission, setNewPermission] = useState<Permission>('read_write');
+  const [bonds, setBonds] = useState<BondRow[]>([]);
+  const [bondFilter, setBondFilter] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const [ov, pip, bj] = await Promise.all([
+      const [ov, pip, bj, rep] = await Promise.all([
         adminFetch('/api/bot/overview').then(readJson),
         adminFetch('/api/littlepip/config').then(readJson),
-        adminFetch('/api/blackjack/topics').then(readJson)
+        adminFetch('/api/blackjack/topics').then(readJson),
+        adminFetch('/api/bot/reputation').then(readJson)
       ]);
+      setBonds(rep.players || []);
       setOverview(ov);
       setPipTopics(Object.values(pip.settings?.topics || {}) as Topic[]);
       setBjTopics(Object.values(bj.topics || {}) as Topic[]);
@@ -106,6 +117,15 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
   const removeTopic = async (bot: 'littlepip' | 'blackjack', threadId: string) => {
     try {
       await adminFetch(`/api/${bot}/topics/${encodeURIComponent(threadId)}`, { method: 'DELETE' }).then(readJson);
+      load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
+  const adjustBond = async (row: BondRow, bot: 'pip' | 'bj', delta: number) => {
+    try {
+      await adminFetch('/api/bot/reputation/adjust', { method: 'POST', body: JSON.stringify({ userId: row.userId, username: row.username, bot, delta }) }).then(readJson);
       load();
     } catch (e: any) {
       setError(e.message);
@@ -239,6 +259,39 @@ export const BotControlPanel: React.FC<BotControlPanelProps> = ({ onOpenMiniApp 
           >
             Добавить
           </button>
+        </div>
+      </div>
+
+      {/* Reputation */}
+      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-bold">Отношение ботов к игрокам</h3>
+          <span className="text-[11px] text-zinc-500">{bonds.length} игроков</span>
+        </div>
+        <p className="mb-3 text-[11px] text-zinc-500">1–100: чем выше, тем добрее, смешнее и игривее бот. Активность в приложении даёт до 50, выше — только общением.</p>
+        <input
+          value={bondFilter}
+          onChange={e => setBondFilter(e.target.value)}
+          placeholder="Поиск по нику"
+          className="mb-3 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs"
+        />
+        <div className="max-h-96 space-y-2 overflow-y-auto">
+          {bonds.length === 0 && <p className="text-xs text-zinc-500">Пока никого: статистика появится, когда игроки начнут общаться с ботами.</p>}
+          {bonds.filter(b => !bondFilter || b.username.toLowerCase().includes(bondFilter.toLowerCase())).map(b => (
+            <div key={b.userId} className="rounded-lg bg-zinc-950/60 p-3">
+              <div className="mb-2 truncate text-xs font-bold">{b.username}</div>
+              {([['pip', '📻 Пипка', 'bg-emerald-500', b.pip, b.pipTier], ['bj', '🛡 Блэкджек', 'bg-rose-500', b.bj, b.bjTier]] as const).map(([bot, label, color, value, tier]) => (
+                <div key={bot} className="mb-1.5 flex items-center gap-2">
+                  <span className="w-20 shrink-0 text-[11px] text-zinc-400">{label}</span>
+                  <div className="flex-1"><BondBar value={value} color={color} /></div>
+                  <span className="w-24 shrink-0 text-right text-[11px] text-zinc-300">{value} · {tier}</span>
+                  <button onClick={() => adjustBond(b, bot, -5)} className="rounded border border-zinc-700 px-1.5 text-xs hover:bg-zinc-800" aria-label="Минус 5">−</button>
+                  <button onClick={() => adjustBond(b, bot, 5)} className="rounded border border-zinc-700 px-1.5 text-xs hover:bg-zinc-800" aria-label="Плюс 5">+</button>
+                </div>
+              ))}
+              {b.notes?.length > 0 && <p className="mt-1 text-[10px] text-zinc-500">📝 {b.notes.slice(-2).join(' · ')}</p>}
+            </div>
+          ))}
         </div>
       </div>
 

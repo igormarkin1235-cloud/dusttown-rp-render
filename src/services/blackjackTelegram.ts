@@ -15,6 +15,7 @@ import { handleBlackjackMessage, hasBlackjackMention, hasPendingBlackjackReason,
 import { executeTelegramModerationAction } from './blackjackModeration';
 import { serverLog, describeTelegramUpdate } from './serverLog';
 import { rememberOwner } from './ownerAlerts';
+import { adjustBond, evaluateBondMessage } from './botBond';
 import {
   rememberBlackjackObservation,
   getBlackjackMemory,
@@ -539,6 +540,7 @@ async function processBlackjackUpdate(
   const isMentioned = hasBlackjackMention(text) || isModerationCommand(text);
   const isPipAlert = text.includes('🚨 @Blackjack') || text.includes('🚨 @Bleckjek_bot');
   const isPendingReason = hasPendingBlackjackReason(chatId, String(user.id));
+  evaluateBondMessage('bj', user.id, senderUsername, text, isDirect || isReplyToBlackjack || isMentioned);
 
   if (!isDirect && !isReplyToBlackjack && !isMentioned && !isPipAlert && !isPendingReason) {
     return;
@@ -600,6 +602,9 @@ async function processBlackjackUpdate(
         }
       }
 
+      if (targetNumericId && !isNaN(targetNumericId) && (result.actionTaken === 'mute' || result.actionTaken === 'ban')) {
+        adjustBond('both', targetNumericId, targetTag, result.actionTaken === 'ban' ? -30 : -10, `${result.actionTaken === 'ban' ? 'бан' : 'мут'}: ${(result as any).moderationRecord?.reason || 'без причины'}`);
+      }
       if (targetNumericId && !isNaN(targetNumericId)) {
         const duration = (result as any).moderationRecord?.durationMinutes || 10;
         const untilDate = Date.now() + duration * 60 * 1000;

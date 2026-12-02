@@ -39,6 +39,7 @@ import {
 } from './blackjackReputation';
 import { fetchBlackjackWikiDossier } from './projectHorizonsWiki';
 import { getBlackjackMemoryContextForPrompt } from './blackjackMemory';
+import { formatBondPrompt } from './botBond';
 
 export const BLACKJACK_GEMINI_MODEL = 'gemini-3.8-flash';
 
@@ -577,7 +578,7 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
 
   try {
     if (hasGeminiKey()) {
-      const memoryContext = getBlackjackMemoryContextForPrompt();
+      const memoryContext = `${getBlackjackMemoryContextForPrompt()}\n${formatBondPrompt('bj', senderId || senderUsername, senderUsername)}`;
       const prompt = buildBlackjackPrompt(
         text,
         senderDisplayName || senderUsername,
