@@ -687,6 +687,13 @@ function saveData(data: any): Promise<void> {
   }
 }
 
+function mergeRestoredProfiles(cloud: any[], local: any[]): any[] {
+  const fromCloud = deduplicateProfiles(cloud);
+  const known = new Set(fromCloud.flatMap((p: any) => [p?.id, String(p?.username || '').toLowerCase()].filter(Boolean)));
+  const extra = local.filter((p: any) => p && !known.has(p.id) && !known.has(String(p.username || '').toLowerCase()));
+  return [...fromCloud, ...extra];
+}
+
 async function initializeFirebasePersistence() {
   if (!firebaseConfigured) {
     console.info('[Persistence] Firebase credentials not configured; using local JSON storage');
@@ -724,10 +731,13 @@ async function initializeFirebasePersistence() {
       const restored = {
         ...localState,
         ...cloudState,
-        profiles: deduplicateProfiles([
-          ...(Array.isArray(cloudState.profiles) ? cloudState.profiles : []),
-          ...(Array.isArray(localState.profiles) ? localState.profiles : [])
-        ]),
+        // Cloud is the source of truth after a restart. Merging it with the fresh local seed
+        // used to overwrite saved nicknames, avatars and customization on every deploy, so the
+        // seed only adds profiles the cloud does not have.
+        profiles: mergeRestoredProfiles(
+          Array.isArray(cloudState.profiles) ? cloudState.profiles : [],
+          Array.isArray(localState.profiles) ? localState.profiles : []
+        ),
         characters: (Array.isArray(cloudState.characters) && cloudState.characters.length > 0)
           ? cloudState.characters
           : (localState.characters || []),
@@ -3375,6 +3385,14 @@ app.post('/api/data/restore', (req, res) => {
   }
 });
 
+const PROFILE_SERVER_OWNED_FIELDS = [
+  'displayName', 'avatarUrl', 'bio', 'activeThemeId', 'activeTextColor', 'activeTextBg', 'activeAvatarFrame',
+  'activeFrameId', 'activeCardFrame', 'customBgUrl', 'customBgEffect', 'customBgPosition', 'avatarFitMode',
+  'avatarZoom', 'avatarOffsetX', 'avatarOffsetY', 'unlockedThemes', 'unlockedFrames', 'unlockedCardFrames',
+  'unlockedTextColors', 'unlockedTextBgs', 'hasVip', 'preReleaseFromRelic', 'loginPlatform', 'discordUsername',
+  'telegramId', 'lastWheelSpinAt', 'wheelHistory', 'lastLoginAt'
+];
+
 app.post('/api/data', (req, res) => {
   try {
     const current = getOrInitData();
@@ -3390,9 +3408,17 @@ app.post('/api/data', (req, res) => {
         if (!existing) {
           profileMap.set(inc.id, inc);
         } else {
+          // Identity and cosmetics change only through server endpoints (profile update, cases,
+          // wheel, shop). A stale copy of someone's profile in another player's browser must not
+          // overwrite them — that is how saved customization kept disappearing.
+          const guarded: Record<string, unknown> = {};
+          for (const key of PROFILE_SERVER_OWNED_FIELDS) {
+            if (existing[key] !== undefined) guarded[key] = existing[key];
+          }
           profileMap.set(inc.id, {
             ...existing,
             ...inc,
+            ...guarded,
             pinnedArts: inc.pinnedArts || existing.pinnedArts,
             equivaxes: typeof inc.equivaxes === 'number' ? inc.equivaxes : existing.equivaxes,
             transactions: (inc.transactions && inc.transactions.length >= (existing.transactions?.length || 0))
