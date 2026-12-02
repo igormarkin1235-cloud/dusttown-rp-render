@@ -85,6 +85,19 @@ export const AvatarWithFrame: React.FC<AvatarWithFrameProps> = ({
     );
   }
 
+  // Customization studio frames (src/cosmetics.css → .cos-frame-NN)
+  if (frameId.startsWith('cos_frame_')) {
+    return (
+      <div className={`relative flex items-center justify-center ${sizeMap.box} ${className}`}>
+        <div className={`cos-frame cos-frame-${frameId.slice(10)} ${sizeMap.img} rounded-2xl`}>
+          <div className="h-full w-full overflow-hidden rounded-[inherit] bg-black">
+            <RenderAvatarImg url={avatarUrl} fitMode={fitMode} zoom={zoom} offsetY={offsetY} offsetX={offsetX} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Legendary frames: animated ring drawn in CSS (index.css → .legendary-frame-*)
   if (frameId.startsWith('frame_leg_')) {
     return (

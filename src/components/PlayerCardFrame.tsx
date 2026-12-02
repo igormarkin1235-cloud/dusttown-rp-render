@@ -105,6 +105,15 @@ export const PlayerCardFrame: React.FC<PlayerCardFrameProps> = ({
   className = '',
   children
 }) => {
+  // Customization studio card frames (src/cosmetics.css → .cos-card-NN)
+  if (frameId && frameId.startsWith('cos_card_')) {
+    return (
+      <div className={`cos-card cos-card-${frameId.slice(9)} rounded-2xl transition-all duration-300 hover:scale-[1.03] ${className}`}>
+        <div className="relative w-full h-full rounded-[14px] bg-zinc-950/95 overflow-hidden">{children}</div>
+      </div>
+    );
+  }
+
   // Resolve effective frame: prioritize explicitly equipped card frame,
   // then map avatar frame if compatible, then fallback to automatic rank prestige!
   let effectiveFrame: PlayerCardFrameType = 'card_frame_none';

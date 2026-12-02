@@ -29,6 +29,11 @@ export const ProfileAnimatedTheme: React.FC<ProfileAnimatedThemeProps> = ({
     }
   }
 
+  // Customization studio themes (src/cosmetics.css → .cos-theme-NN)
+  if (themeId && themeId.startsWith('cos_theme_')) {
+    return <div className={`absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0 cos-theme-${themeId.slice(10)}`} />;
+  }
+
   // 1. Black Tree Theme (Чёрное Древо с падающими алыми/винными листьями)
   if (themeId === 'black_tree') {
     return <BlackTreeThemeDecor />;

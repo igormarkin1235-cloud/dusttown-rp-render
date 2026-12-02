@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./cosmetics.css";
 
 @layer base {
   body {
@@ -670,3 +671,7 @@
 .boot-wipe > div:first-child { flex: 1; }
 .boot-wipe-edge { font-size: 14px; line-height: 14px; }
 @keyframes boot-wipe { from { height: 0; } to { height: 100%; } }
+
+/* Legendary tiles in the style studio */
+.cos-tile-legendary { box-shadow: 0 0 0 0 rgba(251,191,36,.0); animation: cos-tile-glow 2.4s ease-in-out infinite; }
+@keyframes cos-tile-glow { 0%,100% { box-shadow: 0 0 6px rgba(251,191,36,.25); } 50% { box-shadow: 0 0 18px rgba(251,191,36,.55); } }

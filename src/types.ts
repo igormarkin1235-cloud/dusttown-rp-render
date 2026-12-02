@@ -507,6 +507,7 @@ export interface AppNotification {
 
 export interface AppStateData {
   defaultCasesSeeded?: boolean;
+  defaultCasesVersion?: number;
   profiles: UserProfile[];
   admins: AdminInfo[];
   characters: CharacterSheet[];

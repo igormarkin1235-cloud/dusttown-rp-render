@@ -29,6 +29,6 @@ test('legendary prize unlocks a legendary item and spins are limited to one a da
   const { prize } = spinWheel(profile, seq(0.97, 0, 0));
   assert.equal(prize.rarity, 'legendary');
   assert.ok(WHEEL_POOLS.legendary.some(p => p.id === prize.id));
-  assert.ok([...(profile.unlockedTextColors || []), ...(profile.unlockedTextBgs || []), ...(profile.unlockedFrames || [])].includes(prize.id));
+  assert.ok(['unlockedTextColors', 'unlockedTextBgs', 'unlockedFrames', 'unlockedCardFrames', 'unlockedThemes'].some(f => (profile[f] || []).includes(prize.id)));
   assert.throws(() => spinWheel(profile), /перезаряжается/);
 });

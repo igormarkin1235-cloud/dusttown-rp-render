@@ -1782,6 +1782,7 @@ export default function App() {
                 {activeTab === 'profile' && (
                   <ProfileView
                     onLogout={handleLogout}
+                    onStateUpdate={(data: any) => setAppState(data)}
                     currentUser={currentUser}
                     awards={appState.awards}
                     characters={appState.characters}
@@ -2025,6 +2026,7 @@ export default function App() {
               {activeTab === 'profile' && (
                 <ProfileView
                   onLogout={handleLogout}
+                    onStateUpdate={(data: any) => setAppState(data)}
                   currentUser={currentUser}
                   awards={appState.awards}
                   characters={appState.characters}

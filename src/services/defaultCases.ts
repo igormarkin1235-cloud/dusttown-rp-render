@@ -4,16 +4,7 @@
  * frames). Seeded once; admins can delete or add their own afterwards.
  */
 import { CaseBox, CaseItemDefinition, Rarity } from '../types';
-import {
-  EXTRA_BG_COLORS,
-  EXTRA_TEXT_COLORS,
-  GRADIENT_TEXT_COLORS,
-  LEGENDARY_BG_COLORS,
-  LEGENDARY_TEXT_COLORS,
-  PRESET_AVATAR_FRAMES,
-  SHIMMER_BG_COLORS,
-  SPECIAL_TEXT_COLORS
-} from './palette';
+import { COSMETICS, COSMETIC_TABS, CosmeticItem, FREE_COSMETIC_IDS } from './cosmetics';
 
 const RARITY_COLORS: Record<Rarity, [string, string]> = {
   common: ['#3f3f46', '#18181b'],
@@ -29,52 +20,52 @@ export function caseItemArt(emoji: string, rarity: Rarity): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 
-function textItem(c: { id: string; label: string; value: string; icon?: string }, rarity: Rarity): CaseItemDefinition {
-  return { id: `case_${c.id}`, name: c.label, photoUrl: caseItemArt(c.icon || '🎨', rarity), bgStyle: '', textStyle: c.value, rarity, type: 'profile_text_color', appliedValue: c.id };
-}
-function bgItem(c: { id: string; label: string; value: string; icon?: string }, rarity: Rarity): CaseItemDefinition {
-  return { id: `case_${c.id}`, name: c.label, photoUrl: caseItemArt(c.icon || '🖼', rarity), bgStyle: c.value, textStyle: '', rarity, type: 'profile_text_bg', appliedValue: c.id };
-}
-function frameItem(id: string, rarity: Rarity): CaseItemDefinition | null {
-  const f = PRESET_AVATAR_FRAMES.find(x => x.id === id);
-  return f ? { id: `case_${f.id}`, name: `Рамка: ${f.name}`, photoUrl: caseItemArt(f.icon, rarity), bgStyle: '', textStyle: '', rarity, type: 'avatar_frame', appliedValue: f.id } : null;
+const CASE_TYPE: Record<string, CaseItemDefinition['type']> = {
+  text: 'profile_text_color', bg: 'profile_text_bg', frame: 'avatar_frame', card: 'avatar_frame', theme: 'profile_theme'
+};
+
+function caseItem(c: CosmeticItem): CaseItemDefinition {
+  const tab = COSMETIC_TABS.find(t => t.id === c.tab)!.label;
+  return {
+    id: `case_${c.id}`,
+    name: `${tab}: ${c.name}`,
+    photoUrl: caseItemArt(c.icon, c.rarity),
+    bgStyle: c.tab === 'bg' ? c.value : '',
+    textStyle: c.tab === 'text' ? c.value : '',
+    rarity: c.rarity,
+    type: CASE_TYPE[c.tab],
+    appliedValue: c.id
+  };
 }
 
+const sellable = (rarity: string) => COSMETICS.filter(c => c.rarity === rarity && !FREE_COSMETIC_IDS.has(c.id));
+
 export function buildDefaultCases(): { cases: CaseBox[]; caseItems: CaseItemDefinition[] } {
-  const army = [
-    ...EXTRA_TEXT_COLORS.filter(c => c.category === 'standard').map(c => textItem(c, 'common')),
-    ...EXTRA_BG_COLORS.filter(c => c.category === 'standard').map(c => bgItem(c, 'common')),
-    ...GRADIENT_TEXT_COLORS.slice(0, 2).map(c => textItem(c, 'rare'))
-  ];
-  const crystal = [
-    ...EXTRA_TEXT_COLORS.filter(c => c.category === 'gradient').map(c => textItem(c, 'rare')),
-    ...SHIMMER_BG_COLORS.slice(0, 3).map(c => bgItem(c, 'rare')),
-    ...EXTRA_BG_COLORS.filter(c => c.category === 'gradient').map(c => bgItem(c, 'epic')),
-    ...SPECIAL_TEXT_COLORS.map(c => textItem(c, 'epic'))
-  ];
-  const animatedFrames = PRESET_AVATAR_FRAMES.filter(f => f.type === 'animated').slice(0, 2).map(f => frameItem(f.id, 'epic')).filter(Boolean) as CaseItemDefinition[];
-  const reliquary = [
-    ...animatedFrames,
-    ...LEGENDARY_TEXT_COLORS.map(c => textItem(c, 'legendary')),
-    ...LEGENDARY_BG_COLORS.map(c => bgItem(c, 'legendary')),
-    ...(['frame_leg_aurora', 'frame_leg_inferno', 'frame_leg_alicorn'].map(id => frameItem(id, 'legendary')).filter(Boolean) as CaseItemDefinition[])
-  ];
+  const army = [...sellable('common'), ...sellable('rare').filter((_, i) => i % 3 === 0)].map(caseItem);
+  const crystal = [...sellable('rare'), ...sellable('epic')].map(caseItem);
+  const reliquary = [...sellable('epic'), ...sellable('legendary')].map(caseItem);
   const cases: CaseBox[] = [
-    { id: 'case_default_army', name: 'Армейский ящик', price: 100, description: 'Повседневные цвета ника и фоны карточки. Иногда — градиент.', skinType: 'supply_crate', animationType: 'shake_burst', dropItemIds: army.map(i => i.id) },
-    { id: 'case_default_crystal', name: 'Квантовый кристалл', price: 300, description: 'Градиенты, мерцающие фоны и особые стили ника.', skinType: 'quantum_crystal', animationType: 'crystal_split', dropItemIds: crystal.map(i => i.id) },
-    { id: 'case_default_reliquary', name: 'Реликварий Аликорна', price: 800, description: 'Анимированные рамки и легендарки: особые шрифты, фоны и рамки.', skinType: 'reliquary', animationType: 'golden_unfold', dropItemIds: reliquary.map(i => i.id) }
+    { id: 'case_default_army', name: 'Армейский ящик', price: 100, description: 'Обычные стили всех видов, иногда — редкий.', skinType: 'supply_crate', animationType: 'shake_burst', dropItemIds: army.map(i => i.id) },
+    { id: 'case_default_crystal', name: 'Квантовый кристалл', price: 400, description: 'Редкие и эпические (анимированные) стили.', skinType: 'quantum_crystal', animationType: 'crystal_split', dropItemIds: crystal.map(i => i.id) },
+    { id: 'case_default_reliquary', name: 'Реликварий Аликорна', price: 1200, description: 'Эпики и ЛЕГЕНДАРКИ: особые шрифты, живые фоны и рамки. Легендарки больше нигде не продаются.', skinType: 'reliquary', animationType: 'golden_unfold', dropItemIds: reliquary.map(i => i.id) }
   ];
   const seen = new Set<string>();
   const caseItems = [...army, ...crystal, ...reliquary].filter(i => !seen.has(i.id) && seen.add(i.id));
   return { cases, caseItems };
 }
 
+export const DEFAULT_CASES_VERSION = 2;
+
 /** Adds the default cases once (keeps anything admins created). Returns true if data changed. */
 export function seedDefaultCases(data: any): boolean {
-  if (data.defaultCasesSeeded) return false;
+  if (Number(data.defaultCasesVersion || (data.defaultCasesSeeded ? 1 : 0)) >= DEFAULT_CASES_VERSION) return false;
+  // Replace the previous default cases (and their items); keep everything admins made.
+  const oldDefaults = (Array.isArray(data.cases) ? data.cases : []).filter((c: any) => String(c?.id || '').startsWith('case_default_'));
+  const oldItemIds = new Set(oldDefaults.flatMap((c: any) => c.dropItemIds || []));
   const { cases, caseItems } = buildDefaultCases();
-  data.cases = [...(Array.isArray(data.cases) ? data.cases : []), ...cases.filter(c => !(data.cases || []).some((x: any) => x.id === c.id))];
-  data.caseItems = [...(Array.isArray(data.caseItems) ? data.caseItems : []), ...caseItems.filter(c => !(data.caseItems || []).some((x: any) => x.id === c.id))];
+  data.cases = [...(data.cases || []).filter((c: any) => !String(c?.id || '').startsWith('case_default_')), ...cases];
+  data.caseItems = [...(data.caseItems || []).filter((i: any) => !oldItemIds.has(i?.id) && !caseItems.some(n => n.id === i?.id)), ...caseItems];
   data.defaultCasesSeeded = true;
+  data.defaultCasesVersion = DEFAULT_CASES_VERSION;
   return true;
 }

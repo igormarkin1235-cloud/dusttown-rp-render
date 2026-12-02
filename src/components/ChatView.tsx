@@ -1,3 +1,4 @@
+import { hasLegendaryEquipped } from '../services/cosmetics';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, MessageCircle, Radio, Search, Send, ShieldAlert, Users, Zap, Volume2, VolumeX } from 'lucide-react';
 import { ChatMessage, NukeBroadcastAlert, UserProfile } from '../types';
@@ -289,6 +290,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     <div className={`mb-1 flex items-baseline gap-2 text-[10px] text-zinc-500 ${isMine ? 'justify-end' : ''}`}>
                       <button onClick={() => sender && onOpenProfile?.(sender)} className="truncate font-semibold text-zinc-300 hover:text-white">
                         {message.senderDisplayName}
+                        {sender && hasLegendaryEquipped(sender) && <span className="ml-1 text-amber-300 drop-shadow-[0_0_4px_#f59e0b]" title="Носит легендарный стиль">★</span>}
                       </button>
                       <time dateTime={message.timestamp}>{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
                     </div>

@@ -6,23 +6,10 @@
  * frames, RELIC → free lifetime access to the "Пред-релиз" tab (normally bought with ℰQ).
  * Items the player already owns turn into ℰQ so a spin is never wasted.
  */
-import {
-  EXTRA_BG_COLORS,
-  EXTRA_TEXT_COLORS,
-  GRADIENT_BG_COLORS,
-  GRADIENT_TEXT_COLORS,
-  LEGENDARY_BG_COLORS,
-  LEGENDARY_TEXT_COLORS,
-  PRESET_AVATAR_FRAMES,
-  SHIMMER_BG_COLORS,
-  SHIMMER_TEXT_COLORS,
-  SPECIAL_TEXT_COLORS,
-  STANDARD_BG_COLORS,
-  STANDARD_TEXT_COLORS
-} from './palette';
+import { COSMETICS, COSMETIC_TABS, FREE_COSMETIC_IDS, isCosmeticOwned } from './cosmetics';
 
 export type WheelRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'relic';
-export type WheelPrizeKind = 'equivaxes' | 'text_color' | 'text_bg' | 'frame' | 'pre_release';
+export type WheelPrizeKind = 'equivaxes' | 'cosmetic' | 'pre_release';
 
 export interface WheelPrize {
   rarity: WheelRarity;
@@ -43,15 +30,16 @@ const WEIGHTS: Array<[WheelRarity, number]> = [['common', 55], ['rare', 27], ['e
 const DUPLICATE_EQ: Record<WheelRarity, number> = { common: 25, rare: 60, epic: 120, legendary: 300, relic: 500 };
 
 type Pool = Array<{ kind: WheelPrizeKind; id: string; label: string; icon: string }>;
-const text = (list: any[]): Pool => list.map(c => ({ kind: 'text_color' as const, id: c.id, label: `Цвет ника: ${c.label}`, icon: c.icon || '🎨' }));
-const bg = (list: any[]): Pool => list.map(c => ({ kind: 'text_bg' as const, id: c.id, label: `Фон: ${c.label}`, icon: c.icon || '🖼' }));
-const frames = (type: string): Pool => PRESET_AVATAR_FRAMES.filter(f => f.type === type).map(f => ({ kind: 'frame' as const, id: f.id, label: `Рамка: ${f.name}`, icon: f.icon }));
+const pool = (rarity: string): Pool => COSMETICS
+  .filter(c => c.rarity === rarity && !FREE_COSMETIC_IDS.has(c.id))
+  .map(c => ({ kind: 'cosmetic' as const, id: c.id, label: `${COSMETIC_TABS.find(t => t.id === c.tab)!.label}: ${c.name}`, icon: c.icon }));
 
+/** Prizes come from the customization catalog (src/services/cosmetics.ts). */
 export const WHEEL_POOLS: Record<Exclude<WheelRarity, 'relic'>, Pool> = {
-  common: [...text([...STANDARD_TEXT_COLORS, ...EXTRA_TEXT_COLORS.filter(c => c.category === 'standard')]), ...bg([...STANDARD_BG_COLORS, ...EXTRA_BG_COLORS.filter(c => c.category === 'standard')])],
-  rare: [...text([...SHIMMER_TEXT_COLORS, ...GRADIENT_TEXT_COLORS, ...EXTRA_TEXT_COLORS.filter(c => c.category === 'gradient')]), ...bg([...SHIMMER_BG_COLORS, ...GRADIENT_BG_COLORS])],
-  epic: [...text(SPECIAL_TEXT_COLORS), ...bg(EXTRA_BG_COLORS.filter(c => c.category === 'gradient')), ...frames('animated'), ...frames('special')],
-  legendary: [...text(LEGENDARY_TEXT_COLORS), ...bg(LEGENDARY_BG_COLORS), ...frames('legendary')]
+  common: pool('common'),
+  rare: pool('rare'),
+  epic: pool('epic'),
+  legendary: pool('legendary')
 };
 
 export function rollRarity(rand: () => number = Math.random): WheelRarity {
@@ -63,11 +51,9 @@ export function rollRarity(rand: () => number = Math.random): WheelRarity {
   return 'common';
 }
 
-function owns(profile: any, kind: WheelPrizeKind, id: string): boolean {
-  if (kind === 'text_color') return (profile.unlockedTextColors || []).includes(id);
-  if (kind === 'text_bg') return (profile.unlockedTextBgs || []).includes(id);
-  if (kind === 'frame') return (profile.unlockedFrames || []).includes(id);
-  return false;
+function owns(profile: any, id: string): boolean {
+  const item = COSMETICS.find(c => c.id === id);
+  return item ? isCosmeticOwned({ ...profile, isInfiniteEquivaxes: false, username: '' }, item) : false;
 }
 
 export function nextSpinAt(profile: any): number {
@@ -86,8 +72,7 @@ export function spinWheel(profile: any, rand: () => number = Math.random, now = 
       ? { rarity, kind: 'equivaxes', amount: DUPLICATE_EQ.relic, label: `РЕЛИКТ! Пред-релиз уже открыт — держи ${DUPLICATE_EQ.relic} ℰQ`, icon: '🏺', convertedFromDuplicate: true }
       : { rarity, kind: 'pre_release', label: 'РЕЛИКТ: бесплатный доступ к вкладке «Пред-релиз» навсегда', icon: '🏺' };
   } else {
-    const pool = WHEEL_POOLS[rarity];
-    const fresh = pool.filter(p => !owns(profile, p.kind, p.id));
+    const fresh = WHEEL_POOLS[rarity].filter(p => !owns(profile, p.id));
     if (rarity === 'common' && (rand() < 0.4 || !fresh.length)) {
       const amount = 15 + Math.floor(rand() * 26);
       prize = { rarity, kind: 'equivaxes', amount, label: `${amount} ℰQ`, icon: '💰' };
@@ -106,8 +91,11 @@ export function spinWheel(profile: any, rand: () => number = Math.random, now = 
     profile.hasVip = true;
     profile.preReleaseFromRelic = true;
   } else if (prize.id) {
-    const field = prize.kind === 'text_color' ? 'unlockedTextColors' : prize.kind === 'text_bg' ? 'unlockedTextBgs' : 'unlockedFrames';
-    profile[field] = Array.from(new Set([...(profile[field] || []), prize.id]));
+    const item = COSMETICS.find(c => c.id === prize.id);
+    if (item) {
+      const field = COSMETIC_TABS.find(t => t.id === item.tab)!.unlockField;
+      profile[field] = Array.from(new Set([...(profile[field] || []), item.id]));
+    }
   }
   profile.lastWheelSpinAt = new Date(now).toISOString();
   profile.wheelHistory = [{ at: profile.lastWheelSpinAt, rarity: prize.rarity, label: prize.label }, ...(profile.wheelHistory || [])].slice(0, 10);

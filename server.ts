@@ -90,6 +90,7 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
+import { COSMETIC_TABS, RARITY_INFO, cosmeticById, isCosmeticOwned } from './src/services/cosmetics';
 import { findDiscordAvatar, getDiscordStatus, sendDiscordPush, startDiscordBot } from './src/services/discordBot';
 import { checkOrClaim, createSession, findProfileForLogin, hasPassword, isValidPassword, isValidUsername, normalizeUsername, reloadWebAuth, resetProfilePassword, resolveSession, revokeSession } from './src/services/webAuth';
 import { allowBotToBotReply, isBot, mentionsBot, setBotIdentity } from './src/services/botRegistry';
@@ -2013,6 +2014,58 @@ app.use(Object.keys(ACTIVITY_POINTS), (req, res, next) => {
   next();
 });
 
+// ===== Customization studio: buy and equip with server-side checks =====
+app.post('/api/cosmetics/buy', (req, res) => {
+  try {
+    const { userId, itemId } = req.body || {};
+    const item = cosmeticById(itemId);
+    if (!item) return res.status(404).json({ error: 'Предмет не найден' });
+    const price = RARITY_INFO[item.rarity].price;
+    if (price === null) return res.status(400).json({ error: 'Легендарки не продаются — только Реликварий и барабан удачи' });
+    const data = getOrInitData();
+    const profile = (data.profiles || []).find((p: any) => p && (p.id === userId || p.userId === userId));
+    if (!profile) return res.status(404).json({ error: 'Профиль не найден' });
+    if (isCosmeticOwned(profile, item)) return res.json({ success: true, fullData: data });
+    const infinite = profile.isInfiniteEquivaxes || String(profile.username || '').toLowerCase() === '@mrwhitepio';
+    if (!infinite && (profile.equivaxes || 0) < price) return res.status(400).json({ error: `Не хватает ℰQ: нужно ${price}` });
+    if (!infinite) profile.equivaxes -= price;
+    const field = COSMETIC_TABS.find(t => t.id === item.tab)!.unlockField;
+    profile[field] = Array.from(new Set([...(profile[field] || []), item.id]));
+    profile.transactions = [{ id: 'tx_cos_' + Date.now(), userId: profile.userId || profile.id, amount: -price, type: 'expense_other', title: `Стиль: ${item.name}`, description: `${RARITY_INFO[item.rarity].label} · ${COSMETIC_TABS.find(t => t.id === item.tab)!.label}`, timestamp: new Date().toISOString() }, ...(profile.transactions || [])];
+    data.lastUpdated = new Date().toISOString();
+    saveData(data);
+    res.json({ success: true, fullData: data });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/cosmetics/equip', (req, res) => {
+  try {
+    const { userId, tab, itemId } = req.body || {};
+    const tabInfo = COSMETIC_TABS.find(t => t.id === tab);
+    if (!tabInfo) return res.status(400).json({ error: 'Неизвестная вкладка' });
+    const data = getOrInitData();
+    const profile = (data.profiles || []).find((p: any) => p && (p.id === userId || p.userId === userId));
+    if (!profile) return res.status(404).json({ error: 'Профиль не найден' });
+    if (!itemId) {
+      const reset: Record<string, any> = { activeTextColor: undefined, activeTextBg: undefined, activeAvatarFrame: 'frame_none', activeCardFrame: 'card_frame_none', activeThemeId: 'default' };
+      profile[tabInfo.field] = reset[tabInfo.field];
+    } else {
+      const item = cosmeticById(itemId);
+      if (!item || item.tab !== tab) return res.status(404).json({ error: 'Предмет не найден' });
+      if (!isCosmeticOwned(profile, item)) return res.status(403).json({ error: 'Сначала получи этот стиль' });
+      profile[tabInfo.field] = item.tab === 'text' || item.tab === 'bg' ? item.value : item.id;
+    }
+    data.lastUpdated = new Date().toISOString();
+    saveData(data);
+    if (firebaseConnected) firebaseCloudStore.saveSingleProfile(profile).catch(() => {});
+    res.json({ success: true, fullData: data });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // Daily wheel: one free spin every 24 hours.
 app.post('/api/wheel/spin', (req, res) => {
   try {
@@ -2976,6 +3029,12 @@ app.post('/api/handshake/buy-item', (req, res) => {
     };
 
     profile.inventory = [invItem, ...(profile.inventory || [])];
+    // New customization catalog: a won/bought cosmetic is unlocked in the studio right away.
+    const wonCosmetic = cosmeticById((invItem as any).appliedValue || (invItem as any).itemId);
+    if (wonCosmetic) {
+      const unlockField = COSMETIC_TABS.find(t => t.id === wonCosmetic.tab)!.unlockField;
+      profile[unlockField] = Array.from(new Set([...(profile[unlockField] || []), wonCosmetic.id]));
+    }
     profile.transactions = profile.transactions || [];
     profile.transactions.unshift({
       id: 'tx_hs_buy_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
@@ -3072,6 +3131,12 @@ app.post('/api/handshake/open-case', (req, res) => {
     };
 
     profile.inventory = [invItem, ...(profile.inventory || [])];
+    // New customization catalog: a won/bought cosmetic is unlocked in the studio right away.
+    const wonCosmetic = cosmeticById((invItem as any).appliedValue || (invItem as any).itemId);
+    if (wonCosmetic) {
+      const unlockField = COSMETIC_TABS.find(t => t.id === wonCosmetic.tab)!.unlockField;
+      profile[unlockField] = Array.from(new Set([...(profile[unlockField] || []), wonCosmetic.id]));
+    }
     profile.transactions = profile.transactions || [];
     profile.transactions.unshift({
       id: 'tx_case_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),

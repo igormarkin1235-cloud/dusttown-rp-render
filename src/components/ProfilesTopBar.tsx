@@ -1,3 +1,4 @@
+import { hasLegendaryEquipped } from '../services/cosmetics';
 import React, { useState } from 'react';
 import { UserProfile, AdminInfo } from '../types';
 import { PlayerCardFrame } from './PlayerCardFrame';
@@ -161,6 +162,7 @@ export const ProfilesTopBar: React.FC<ProfilesTopBarProps> = ({
                       <span className={`text-xs font-bold font-heading truncate max-w-[105px] ${profile.activeTextColor || 'text-white'}`}>
                         {profile.displayName || 'Сталкер'}
                       </span>
+                      {hasLegendaryEquipped(profile) && <span className="ml-1 text-amber-300 drop-shadow-[0_0_4px_#f59e0b]" title="Носит легендарный стиль">★</span>}
                     </div>
 
                     <div className="flex items-center gap-1.5 text-[10px] text-zinc-400 font-mono-pip -mt-0.5">

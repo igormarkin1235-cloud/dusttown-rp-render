@@ -1,3 +1,4 @@
+import { hasLegendaryEquipped } from '../services/cosmetics';
 import React, { useState } from 'react';
 import { UserProfile, Award, CharacterSheet, AdminInfo } from '../types';
 import { AvatarWithFrame } from './AvatarWithFrame';
@@ -140,6 +141,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
                     <h3 className={`text-base sm:text-xl font-black font-heading truncate ${user.activeTextColor || 'text-white'}`}>
                       {user.displayName}
                     </h3>
+                    {hasLegendaryEquipped(user) && <span className="rounded-full border border-amber-400/60 bg-amber-400/10 px-2 py-0.5 text-[10px] font-black text-amber-300">★ ЛЕГЕНДА</span>}
                     <span className="text-[11px] px-2 py-0.5 rounded-full bg-zinc-800/80 text-zinc-400 font-mono-pip border border-zinc-700/60 shrink-0">
                       {user.username}
                     </span>
