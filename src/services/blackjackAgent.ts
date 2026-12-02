@@ -40,6 +40,7 @@ import {
 import { fetchBlackjackWikiDossier } from './projectHorizonsWiki';
 import { getBlackjackMemoryContextForPrompt } from './blackjackMemory';
 import { formatBondPrompt } from './botBond';
+import { getBotIdentity } from './botRegistry';
 
 export const BLACKJACK_GEMINI_MODEL = 'gemini-3.8-flash';
 
@@ -269,7 +270,7 @@ export function buildBlackjackPrompt(
       .join('\n')}\n\n`
     : '';
   return `${chatContext}Сейчас к тебе обращается ${senderDisplayName}: "${text}".
-${memoryContext ? `${memoryContext}\n` : ''}Ответь как Блэкджек — коротко и по-человечески, на это последнее сообщение. История выше — только контекст.`;
+${memoryContext ? `${memoryContext}\n` : ''}Ответь как Блэкджек — коротко и по-человечески, на это последнее сообщение. История выше — только контекст.${getBotIdentity('pip').username ? `\nПипка — второй бот чата, её тег @${getBotIdentity('pip').username}. Если просят позвать её — обратись к ней, написав её тег.` : ''}`;
 }
 
 /**
@@ -603,6 +604,30 @@ export async function handleBlackjackMessage(params: BlackjackMessageParams): Pr
     replyText: BOT_OFFLINE_REPLY,
     actionTaken: 'ai_offline'
   };
+}
+
+/** Plain AI chat reply (used when Pipka talks to Blackjack): no moderation parsing. */
+export async function blackjackChatReply(params: {
+  text: string;
+  senderUsername: string;
+  senderDisplayName?: string;
+  conversationHistory?: Array<{ username: string; text: string }>;
+}): Promise<string> {
+  try {
+    if (!hasGeminiKey()) return BOT_OFFLINE_REPLY;
+    const prompt = buildBlackjackPrompt(params.text, params.senderDisplayName || params.senderUsername, params.conversationHistory || [], getBlackjackMemoryContextForPrompt());
+    const { text } = await generateGeminiText({
+      source: 'Blackjack',
+      systemInstruction: getBlackjackSystemPrompt(),
+      prompt: `${prompt}\nЭто пишет второй бот (Пипка). Ответь ей коротко, 1–2 предложения, без вопросов в конце, чтобы не затягивать переписку.`,
+      temperature: 0.7,
+      maxOutputTokens: 200,
+      timeoutMs: 6000
+    });
+    return text;
+  } catch {
+    return BOT_OFFLINE_REPLY;
+  }
 }
 
 /**

@@ -39,7 +39,7 @@ test('identifies Blackjack sender and config updates', () => {
   assert.equal(isBlackjackSender('Обычный_Сталкер', 101, false), false);
 });
 
-test('BOT LOOP GUARD: Pipka strictly remains silent on Blackjack response', async () => {
+test('Pipka answers Blackjack once when the server lets a bot message through (limit lives in the server)', async () => {
   updateBlackjackUsername('@SecurityBlackjack');
 
   const sentReplies: string[] = [];
@@ -65,8 +65,8 @@ test('BOT LOOP GUARD: Pipka strictly remains silent on Blackjack response', asyn
     fakeSender
   );
 
-  // 3. Pipka must NOT reply to Blackjack
+  // 3. One short reply, no commands/moderation path
   assert.equal(result.handled, true);
-  assert.equal(result.replyText || '', '');
-  assert.equal(sentReplies.length, 0);
+  assert.equal(sentReplies.length, 1);
+  assert.equal(result.action, 'chat_reply');
 });

@@ -31,3 +31,19 @@ test('Imgflip templates are matched by name', async () => {
   ] } }));
   assert.equal(results[0].title, 'This Is Fine');
 });
+
+test('local collection: matches the reaction words against captions and descriptions', async () => {
+  const { findLocalMeme } = await import('./memeSearch');
+  const catalog = [
+    { id: 'a', filePath: '/m/a.jpg', name: 'Круто!', description: 'Показывает два больших пальца: яркое одобрение' },
+    { id: 'b', filePath: '/m/b.jpg', name: 'Чё я прочитал', description: 'Ошарашенное лицо: реакция на странное сообщение' }
+  ];
+  assert.equal(findLocalMeme('одобрение круто', catalog)?.filePath, '/m/a.jpg');
+  assert.equal(findLocalMeme('шок странное сообщение', catalog)?.filePath, '/m/b.jpg');
+  assert.equal(findLocalMeme('квантовая физика', catalog), null);
+});
+
+test('the real collection is searchable', async () => {
+  const { findLocalMeme } = await import('./memeSearch');
+  assert.ok(findLocalMeme('одобрение')?.filePath);
+});

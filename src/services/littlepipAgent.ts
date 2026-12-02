@@ -62,7 +62,8 @@ import {
 } from './littlepipMemes';
 import { adjustBond, bondTier, evaluateBondMessage, formatBondPrompt, getAllBonds, getBond } from './botBond';
 import { archiveTopicMessage } from './topicArchive';
-import { extractMemeQuery, findMemeForQuery } from './memeSearch';
+import { getBotIdentity, isBot } from './botRegistry';
+import { extractMemeQuery, findMemeForQuery, randomLocalMeme } from './memeSearch';
 
 // Стабильный стек моделей
 export const LITTLEPIP_GEMINI_MODEL = 'gemini-3.8-flash';
@@ -158,7 +159,51 @@ function isChannelRulesRequest(text: string, command: string | null): boolean {
   return command === 'rules' || /(?:^|[^\p{L}\p{N}_])(?:правил\p{L}*|что запрещен\p{L}*|что нельзя|за что бан)(?=$|[^\p{L}\p{N}_])/iu.test(text);
 }
 
-function buildChannelRulesReply(): string {
+/** Text of the rules as Pipka read them in the rules topic (newest posts first). */
+export function getRulesFromTopics(): { text: string; topicTitle: string } | null {
+  const items = getLittlepipMemory().learnedKnowledge
+    .filter(i => /правил/i.test(i.topicTitle || ''))
+    .sort((a, b) => b.timestamp - a.timestamp);
+  if (!items.length) return null;
+  const topicTitle = items[0].topicTitle;
+  // A post that already holds the whole list (3+ numbered lines): the newest one wins,
+  // so an edited rules post replaces the old version.
+  const fullList = items.find(i => i.topicTitle === topicTitle && (i.content.match(/(^|\n)\s*\S{0,3}\s*\d{1,2}\s*[.)]/g) || []).length >= 3);
+  if (fullList) return { text: fullList.content.trim().slice(0, 6000), topicTitle };
+  // Otherwise: oldest first inside the topic so numbering reads naturally; cap the size.
+  const text = items.filter(i => i.topicTitle === topicTitle).slice(0, 12).reverse().map(i => i.content.trim()).join('\n\n').slice(0, 6000);
+  return { text, topicTitle };
+}
+
+/** Finds "N." / "N)" / "Правило N" in the rules text and returns that rule with its lines. */
+export function extractRule(rulesText: string, n: number): string | null {
+  const lines = rulesText.split('\n');
+  const start = (l: string, k: number) => new RegExp(`^\\s*(?:[^\\p{L}\\p{N}\\s]{0,3}\\s*)?(?:правило\\s*)?(?:№\\s*)?${k}(?:\\s*[.)\\-:—]|\\s+(?=\\p{L}))`, 'iu').test(l);
+  const i = lines.findIndex(l => start(l, n));
+  if (i < 0) return null;
+  const out = [lines[i].trim()];
+  for (let j = i + 1; j < lines.length && out.length < 8; j++) {
+    if (/^\s*(?:[^\p{L}\p{N}\s]{0,3}\s*)?(?:правило\s*)?(?:№\s*)?\d+(?:\s*[.)\-:—]|\s+(?=\p{L}))/iu.test(lines[j])) break;
+    if (lines[j].trim()) out.push(lines[j].trim());
+  }
+  return out.join('\n');
+}
+
+function buildChannelRulesReply(question = ''): string {
+  const fromTopic = getRulesFromTopics();
+  const n = Number((question.match(/правил\p{L}*\s*(?:№\s*)?(\d{1,2})|(\d{1,2})\s*(?:-?е|-?ое)?\s*правил/iu) || [])[1] || (question.match(/(\d{1,2})\s*(?:-?е|-?ое)?\s*правил/iu) || [])[1] || 0);
+  if (fromTopic) {
+    if (n) {
+      const rule = extractRule(fromTopic.text, n);
+      if (rule) return `📜 Правило ${n} (из «${fromTopic.topicTitle}»):\n\n${rule}`;
+      return `📜 Не нашла правило ${n} во вкладке «${fromTopic.topicTitle}». Вот что там написано:\n\n${fromTopic.text.slice(0, 3500)}`;
+    }
+    return `📜 Правила (из «${fromTopic.topicTitle}»):\n\n${fromTopic.text.slice(0, 3800)}`;
+  }
+  if (n) {
+    const rule = CHANNEL_RULES.find(r => r.number === n);
+    if (rule) return `📜 Правило ${n}: ${rule.description}`;
+  }
   return `🔣 **Правила Telegram-группы DustTown** 🔣\n\n` +
     CHANNEL_RULES.map(rule => `${rule.number}. ${rule.description}`).join('\n\n');
 }
@@ -196,6 +241,22 @@ export function resetRecentLittlepipMessages(scope: '24h' | '3d' | 'all'): void 
     if (retained.length) recentConversations.set(key, retained);
     else recentConversations.delete(key);
   }
+}
+
+/** Blackjack's messages go into Pipka's recent history so she knows what was said. */
+export function rememberPeerBotMessage(chatId: number | string, threadId: number | undefined, username: string, text: string): void {
+  rememberConversationMessage(chatId, threadId, username, text);
+  recordDialogueMessage(chatId, threadId || 'root', username, text);
+}
+
+// Live Mini App facts (set by the server) for questions about the app.
+let appContextProvider: ((userId: string | number, username: string) => string) | null = null;
+export function setLittlepipAppContextProvider(fn: ((userId: string | number, username: string) => string) | null): void {
+  appContextProvider = fn;
+}
+const APP_QUESTION = /(прилож|мини.?ап|mini.?app|ссылк|ивент|событ|\bрп\b|рп-|сесси|кейс|лут|тем[аыуе]\b|рамк|цвет ник|фон|барабан|колес|рулет|реликт|пред.?релиз|vip|вип|магазин|аукцион|фракци|анкет|арт|ядерк|эквивакс|ℰq|\beq\b|баланс|репутац|отношени|стат[аи]|уровень|профил|функци|что умеет|как .*(открыть|купить|получить))/iu;
+export function isAppQuestion(text: string): boolean {
+  return APP_QUESTION.test(text || '');
 }
 
 function rememberConversationMessage(
@@ -386,9 +447,19 @@ export function buildLittlepipPrompt(
   }
 
   // Контекст репутации игрока
+  if (appContextProvider && isAppQuestion(cleanText)) {
+    try {
+      promptText += `\n\nДАННЫЕ ПРИЛОЖЕНИЯ DUSTTOWN (отвечай по ним точно, ссылки и цифры не выдумывай):\n${appContextProvider(userId, username)}`;
+    } catch (_) {}
+  }
+
   const reputationContext = formatBondPrompt('pip', userId, username) +
     (isSenderOwner ? ' Это создатель проекта @MrWhitePio.' : isSenderAdmin ? ' Это админ чата.' : '');
   promptText += `\n\n${reputationContext}`;
+  const bjTag = getBotIdentity('bj').username;
+  if (bjTag) {
+    promptText += `\nБлэкджек (Джеки) — второй бот чата, её тег @${bjTag}. Если просят позвать её, нужен мут или её помощь — обратись к ней в ответе, написав @${bjTag}. Мут сама не выдаёшь.`;
+  }
 
   // Мемные подсказки
   const memeGuidance = getMemeQuotesPromptGuidance(cleanText);
@@ -414,7 +485,7 @@ export function buildLittlepipPrompt(
 
   if (availableMemes.length > 0) {
     // Token-cheap: no catalog in the prompt, the bot finds the picture itself.
-    promptText += `\n\nМЕМ: если картинка-мем реально сделает ответ смешнее (или мем прямо просят), добавь в самый конец один маркер [MEME: 2-5 английских слов для поиска картинки], например [MEME: littlepip facehoof] или [MEME: this is fine]. Иначе маркер не ставь.`;
+    promptText += `\n\nМЕМ: если картинка-мем из твоей коллекции реально сделает ответ смешнее (или мем прямо просят), добавь в самый конец один маркер [MEME: 2-4 русских слова — какая реакция или ситуация], например [MEME: одобрение круто] или [MEME: шок странное сообщение]. Иначе маркер не ставь.`;
   }
 
   return promptText;
@@ -534,14 +605,26 @@ export async function handleLittlepipUpdate(
   const cleanText = (text || '').trim();
   const lower = cleanText.toLowerCase();
 
-  // BOT LOOP GUARD: Never respond to other bots or Blackjack!
-  if (ctx.isSenderBot || isBlackjackSender(username)) {
+  // Message from Blackjack (the server already checked she addressed Pipka and the
+  // bot↔bot limit): a short in-character answer, no commands, moderation or reputation.
+  if (ctx.isSenderBot) {
+    const perms = checkTopicPermissions(threadId);
+    if (!perms.canWrite) return { handled: true, replyText: '' };
+    const reply = await generateLittlepipText(cleanText, username, 'chat', getRecentLittlepipMessages(chatId, threadId), [], false, false, [], userId);
+    const opts: any = { reply_to_message_id: messageId, ...(threadId ? { message_thread_id: threadId } : {}) };
+    await sendMessageFn(chatId, reply, opts);
+    rememberConversationMessage(chatId, threadId, 'Литлпип', reply, true);
+    recordDialogueMessage(chatId, threadId || 'root', 'Литлпип', reply);
+    return { handled: true, replyText: reply, action: 'chat_reply' };
+  }
+  if (isBlackjackSender(username)) {
     return { handled: true, replyText: '' };
   }
 
   // If reply is to Blackjack (@Bleckjek_bot) or text addresses Blackjack or is a moderation command, Littlepip must never intercept!
   const isReplyToBlackjack = Boolean(
     replyToMessage && (
+      isBot('bj', replyToMessage.from) ||
       replyToMessage.from?.username?.toLowerCase() === 'bleckjek_bot' ||
       replyToMessage.from?.username?.toLowerCase() === 'blackjack_bot' ||
       replyToMessage.from?.id === 8818102467 ||
@@ -661,8 +744,9 @@ export async function handleLittlepipUpdate(
     return { handled: true, replyText: warnText, action: 'moderation_warning' };
   }
 
-  if (isChannelRulesRequest(cleanText, command)) {
-    const rulesReply = buildChannelRulesReply();
+  const addressedForRules = command === 'rules' || ctx.chatType === 'private' || hasPipMention(cleanText) || isBot('pip', replyToMessage?.from);
+  if (addressedForRules && isChannelRulesRequest(cleanText, command)) {
+    const rulesReply = buildChannelRulesReply(cleanText);
     await sendMessageFn(chatId, rulesReply, sendOpts);
     return { handled: true, replyText: rulesReply };
   }
@@ -924,13 +1008,12 @@ export async function handleLittlepipUpdate(
     userId
   );
   let { cleanText: finalReply, query: memeQuery } = extractMemeQuery(generatedReply);
-  if (!memeQuery && availableMemes.length > 0 && isMemeExplicitlyRequested(cleanText)) {
-    memeQuery = 'littlepip funny';
-  }
+  const memeRequested = availableMemes.length > 0 && isMemeExplicitlyRequested(cleanText);
+  if (!memeQuery && memeRequested) memeQuery = cleanText;
   let meme: LittlepipMeme | undefined;
   if (memeQuery && availableMemes.length > 0) {
     try {
-      const found = await findMemeForQuery(memeQuery);
+      const found = (await findMemeForQuery(memeQuery)) || (memeRequested ? randomLocalMeme() : null);
       if (found) {
         meme = {
           id: found.title,

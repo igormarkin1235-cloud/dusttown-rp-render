@@ -8,6 +8,8 @@ import {
   getLittlepipStats,
   generateLittlepipText,
   hasPipMention,
+  rememberPeerBotMessage,
+  setLittlepipAppContextProvider,
   LITTLEPIP_GEMINI_MODEL,
   ChatAdminInfo,
   resetRecentLittlepipMessages
@@ -88,14 +90,15 @@ import { verifyTelegramWebAppInitData } from './src/services/telegramWebAppAuth'
 import { serverLog, describeTelegramUpdate, logEnvironmentSummary } from './src/services/serverLog';
 import { startBotWithRetry } from './src/services/botBoot';
 import { BotStateSync } from './src/services/botStateSync';
+import { allowBotToBotReply, isBot, mentionsBot, setBotIdentity } from './src/services/botRegistry';
 import { seedDefaultCases } from './src/services/defaultCases';
 import { spinWheel, nextSpinAt as wheelNextSpinAt } from './src/services/dailyWheel';
-import { startTopicArchiveSync, flushTopicArchive } from './src/services/topicArchive';
+import { startTopicArchiveSync, flushTopicArchive, archiveTopicMessage } from './src/services/topicArchive';
 import { grantActivityBond, getAllBonds, adjustBond, reloadBotBond, bondTier } from './src/services/botBond';
 import { classifyLoggedError, rememberOwner, reportIncident, setAlertSender } from './src/services/ownerAlerts';
 import { setErrorHook } from './src/services/serverLog';
 import { rememberPipGroup, getPipGroups, planNukeTargets, NukeTarget } from './src/services/pipGroups';
-import { formatEventAnnouncement, formatNukeAnnouncement } from './src/services/announceFormat';
+import { formatEventAnnouncement, formatNukeAnnouncement, moscowTime } from './src/services/announceFormat';
 import { getGeminiApiKeys } from './src/services/geminiClient';
 import { getConfiguredProviders } from './src/services/aiProviders';
 import { reloadLittlepipSettings } from './src/services/littlepipConfig';
@@ -160,6 +163,34 @@ let botStateSync: BotStateSync | null = null;
 process.on('unhandledRejection', (reason: any) => {
   console.error('[Process] Unhandled promise rejection:', reason?.stack || reason);
   reportIncident('Littlepip', 'на сервере необработанная ошибка', String(reason?.message || reason));
+});
+
+// Live facts about the Mini App for Pipka (only added to the prompt for app questions).
+setLittlepipAppContextProvider((userId, username) => {
+  const data = getOrInitData();
+  const link = process.env.MINI_APP_URL || process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || '';
+  const now = Date.now();
+  const events = (data.events || [])
+    .filter((e: any) => e && !e.completedAt)
+    .sort((a: any, b: any) => Date.parse(a.startTime) - Date.parse(b.startTime))
+    .slice(0, 6)
+    .map((e: any) => {
+      const kind = e.type === 'planned_rp' ? 'РП' : e.type === 'collab' ? 'коллаб' : 'ивент';
+      const when = Date.parse(e.startTime) > now ? `старт ${moscowTime(e.startTime)}` : 'идёт сейчас';
+      return `• ${kind} «${e.title}» — ${when}, награда ${e.rewardEquivaxes || 0} ℰQ, участников ${(e.participants || []).length}${e.isPaused ? ', на паузе' : ''}`;
+    });
+  const cases = (data.cases || []).slice(0, 8).map((c: any) => `«${c.name}» ${c.price} ℰQ`);
+  const profile = (data.profiles || []).find((p: any) => p && (String(p.telegramId) === String(userId) || p.id === `tg_user_${userId}` || (p.username || '').toLowerCase() === String(username).toLowerCase()));
+  const bond = getAllBonds().find(b => String(b.userId) === String(userId));
+  const wheelReady = profile ? (Date.parse(profile.lastWheelSpinAt || '') || 0) + 24 * 3600 * 1000 : 0;
+  return [
+    link ? `Ссылка на приложение: ${link} (или кнопка меню в чате с Пипкой).` : 'Приложение открывается кнопкой меню в чате с Пипкой.',
+    'Разделы: Ивенты, РП-сессии, Пред-релиз (VIP за 500 ℰQ или бесплатно с РЕЛИКТА на барабане), Фракции, Магазин, Анкеты, Арт-лента, Чат/ЛС (Ядерка — 100 ℰQ, сообщение всем с сиреной), Кейсы, Журнал, Профиль (цвет ника, фон, рамки, темы). 🎡 Барабан удачи в шапке — 1 бесплатное вращение в сутки.',
+    events.length ? `Ближайшие ивенты/РП:\n${events.join('\n')}` : 'Сейчас нет запланированных ивентов и РП.',
+    cases.length ? `Кейсы: ${cases.join(', ')}.` : '',
+    profile ? `У ${username}: баланс ${profile.isInfiniteEquivaxes ? '∞' : profile.equivaxes ?? 0} ℰQ, VIP/Пред-релиз: ${profile.hasVip ? 'есть' : 'нет'}, барабан: ${wheelReady <= now ? 'можно крутить' : `через ${Math.ceil((wheelReady - now) / 3600000)} ч`}.` : '',
+    bond ? `Отношение ботов к ${username}: Пипка ${Math.round(bond.pip)}/100 (${bondTier(bond.pip).title}), Блэкджек ${Math.round(bond.bj)}/100 (${bondTier(bond.bj).title}). Активность в приложении поднимает до 50, дальше — общением.` : ''
+  ].filter(Boolean).join('\n');
 });
 
 // Pipka and Blackjack DM the owner when something breaks (what, when, why).
@@ -1018,6 +1049,7 @@ async function startTelegramPolling() {
     const me = await tgApi('getMe');
     if (me && me.ok) {
       botInfo = me.result;
+      setBotIdentity('pip', { id: botInfo.id, username: botInfo.username });
       lastBotError = null;
       addBotLog('info', `✅ Связь с Telegram Littlepip подтверждена: @${botInfo.username} (${botInfo.first_name})`);
     } else {
@@ -1102,6 +1134,19 @@ async function handleTelegramUpdate(update: any) {
     return;
   }
 
+  // Edited posts (e.g. updated rules): remember the new text in read-only / rules topics, never reply.
+  const edited = update.edited_message;
+  if (edited && typeof (edited.text || edited.caption) === 'string' && !edited.from?.is_bot) {
+    const thread = edited.is_topic_message ? edited.message_thread_id : undefined;
+    const perms = checkTopicPermissions(thread ?? 'root');
+    if (!perms.canWrite || /правил/i.test(perms.topicTitle || '')) {
+      const author = edited.from?.username ? `@${edited.from.username}` : (edited.from?.first_name || 'Участник');
+      rememberLearnedKnowledge(thread ?? 'root', perms.topicTitle, author, String(edited.text || edited.caption), edited.from?.id);
+      archiveTopicMessage(thread ?? 'root', perms.topicTitle, author, `[изменено] ${edited.text || edited.caption}`, edited.from?.id);
+    }
+    return;
+  }
+
   const msg = update.message;
   if (!msg) return;
 
@@ -1123,9 +1168,17 @@ async function handleTelegramUpdate(update: any) {
 
   const chatId = msg.chat.id;
   const user = msg.from;
-  if (!user || user.is_bot) return;
+  if (!user) return;
   const userTag = user.username ? `@${user.username}` : user.first_name;
   const text = messageText.trim();
+  if (user.is_bot) {
+    // Only Blackjack is listened to: her messages go into Pipka's history, and Pipka answers
+    // her (a couple of times at most) when Blackjack addresses her directly.
+    if (!isBot('bj', user) || !text) return;
+    rememberPeerBotMessage(chatId, msg.message_thread_id, userTag, text);
+    const addressedToPip = hasPipMention(text) || mentionsBot('pip', text) || isBot('pip', msg.reply_to_message?.from);
+    if (!addressedToPip || !allowBotToBotReply(chatId, msg.message_thread_id)) return;
+  }
 
   // Cache user IDs for moderation lookups
   cacheTelegramUser(user.username, user.id);
@@ -1134,7 +1187,7 @@ async function handleTelegramUpdate(update: any) {
   }
 
   // Automatic registration of Telegram user in the shared database
-  if (user) {
+  if (user && !user.is_bot) {
     registerOrUpdateUser(user);
   }
 
@@ -1165,6 +1218,7 @@ async function handleTelegramUpdate(update: any) {
   // If the message is addressed to Blackjack or is a moderation command or is a reply to Blackjack: Littlepip steps aside!
   const isReplyToBlackjack = Boolean(
     msg.reply_to_message && (
+      isBot('bj', msg.reply_to_message.from) ||
       msg.reply_to_message.from?.username?.toLowerCase() === 'bleckjek_bot' ||
       msg.reply_to_message.from?.username?.toLowerCase() === 'blackjack_bot' ||
       msg.reply_to_message.from?.id === 8818102467 ||
@@ -1212,7 +1266,8 @@ async function handleTelegramUpdate(update: any) {
         mediaGroupId,
         chatAdmins,
         isSenderAdmin: adminCheck.isAdmin,
-        isSenderOwner: adminCheck.isOwner
+        isSenderOwner: adminCheck.isOwner,
+        isSenderBot: Boolean(user.is_bot)
       },
       async (targetChatId, replyText, options) => {
         return sendLittlepipReply(targetChatId, replyText, options);

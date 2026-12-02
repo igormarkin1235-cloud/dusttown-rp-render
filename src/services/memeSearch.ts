@@ -1,11 +1,11 @@
 /**
  * Finds a meme picture for a short description the AI writes as [MEME: query].
  *
- * Order: Pipka's own meme folder (by keywords) → Derpibooru (pony images, public JSON API,
- * only "safe" rated) → Imgflip templates (classic internet memes). The prompt only asks the
- * model for a few words, so this costs almost no AI tokens.
+ * Used for Pipka: only her own collection (findLocalMeme). The Derpibooru/Imgflip helpers
+ * are kept for possible future use but are not called. The prompt only asks the model for
+ * a few words, so this costs almost no AI tokens.
  */
-import { findMemeByQuery } from './littlepipMemes';
+import { loadCatalogMemes } from './littlepipMemes';
 
 export interface FoundMeme {
   /** Local file to upload, or a public URL Telegram downloads itself. */
@@ -77,25 +77,41 @@ export async function searchImgflip(query: string, fetcher: Fetcher = defaultFet
   }
 }
 
-export async function findMemeForQuery(query: string, fetcher: Fetcher = defaultFetch): Promise<FoundMeme | null> {
-  const q = query.trim();
-  if (!q) return null;
-  const key = q.toLowerCase();
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.at < CACHE_MS) return pick(cached.value) || null;
+const STOP = new Set(['это', 'как', 'что', 'когда', 'или', 'для', 'про', 'над', 'под', 'мем', 'мема', 'реакция', 'реакцию', 'the', 'and']);
+const stem = (w: string) => w.toLowerCase().replace(/ё/g, 'е').slice(0, 5);
 
-  let found: FoundMeme[] = [];
-  const local = findMemeByQuery(q);
-  if (local?.filePath && !/^https?:/.test(local.filePath)) {
-    found = [{ filePath: local.filePath, fileName: local.filePath.split('/').pop() || 'meme.jpg', source: 'local', title: local.name }];
-  } else if (local?.mediaUrl && /^https?:/.test(local.mediaUrl)) {
-    found = [{ url: local.mediaUrl, fileName: `${local.id}.jpg`, source: 'imgflip', title: local.name }];
-  }
-  if (!found.length) found = await searchDerpibooru(q, fetcher);
-  if (!found.length) found = await searchImgflip(q, fetcher);
+/**
+ * Pipka's own collection only (assets/littlepip-memes/catalog.json): the words the AI
+ * wrote are compared with each meme's caption and description (cheap stemmed overlap).
+ */
+export function findLocalMeme(query: string, catalog: Array<{ id: string; filePath?: string; name?: string; description?: string }> = [], rand: () => number = Math.random): FoundMeme | null {
+  const items = catalog.length ? catalog : Object.values(loadCatalogMemes()).filter((m, i, a) => a.findIndex(x => x.id === m.id) === i);
+  const q = words(query).filter(w => w.length >= 3 && !STOP.has(w)).map(stem);
+  if (!q.length || !items.length) return null;
+  const scored = items
+    .filter(m => m.filePath)
+    .map(m => {
+      const hay = new Set(words(`${m.name || ''} ${m.description || ''}`).filter(w => w.length >= 3).map(stem));
+      return { m, score: q.filter(w => hay.has(w)).length };
+    })
+    .filter(x => x.score > 0)
+    .sort((a, b) => b.score - a.score);
+  if (!scored.length) return null;
+  const best = scored.filter(x => x.score === scored[0].score).slice(0, 4);
+  const { m } = best[Math.floor(rand() * best.length)];
+  return { filePath: m.filePath, fileName: String(m.filePath).split('/').pop() || 'meme.jpg', source: 'local', title: m.name || m.id };
+}
 
-  cache.set(key, { at: Date.now(), value: found });
-  return pick(found) || null;
+/** A random picture from the collection (when a meme is asked for but nothing matched). */
+export function randomLocalMeme(rand: () => number = Math.random): FoundMeme | null {
+  const items = Object.values(loadCatalogMemes()).filter((m, i, a) => m.filePath && a.findIndex(x => x.id === m.id) === i);
+  if (!items.length) return null;
+  const m = items[Math.floor(rand() * items.length)];
+  return { filePath: m.filePath, fileName: String(m.filePath).split('/').pop() || 'meme.jpg', source: 'local', title: m.name };
+}
+
+export async function findMemeForQuery(query: string): Promise<FoundMeme | null> {
+  return findLocalMeme(query);
 }
 
 /** Pulls [MEME: query] out of a reply. */

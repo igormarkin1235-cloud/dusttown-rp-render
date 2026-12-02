@@ -11,11 +11,12 @@ import {
   isAuthorizedBlackjackAdmin,
   registerBlackjackTopic
 } from './blackjackConfig';
-import { handleBlackjackMessage, hasBlackjackMention, hasPendingBlackjackReason, isModerationCommand } from './blackjackAgent';
+import { blackjackChatReply, handleBlackjackMessage, hasBlackjackMention, hasPendingBlackjackReason, isModerationCommand } from './blackjackAgent';
 import { executeTelegramModerationAction } from './blackjackModeration';
 import { serverLog, describeTelegramUpdate } from './serverLog';
 import { rememberOwner } from './ownerAlerts';
 import { adjustBond, evaluateBondMessage } from './botBond';
+import { allowBotToBotReply, isBot, mentionsBot, setBotIdentity } from './botRegistry';
 import {
   rememberBlackjackObservation,
   getBlackjackMemory,
@@ -239,6 +240,7 @@ export async function testBlackjackTelegramConnection() {
     const me = await tgBlackjackApi('getMe');
     if (me.ok && me.result) {
       blackjackBotInfo = me.result;
+      setBotIdentity('bj', { id: me.result.id, username: me.result.username });
       lastBlackjackError = null;
       addBlackjackLog('info', `✅ Связь с Telegram подтверждена: @${me.result.username} (${me.result.first_name}) [ID: ${me.result.id}]`);
       return { success: true, botInfo: me.result };
@@ -386,10 +388,25 @@ async function processBlackjackUpdate(
   }
   const user = msg.from;
   rememberOwner(user);
-  if (!user || user.is_bot) return;
+  if (!user) return;
 
   const text = (typeof msg.text === 'string' ? msg.text : msg.caption || '').trim();
   if (!text) return;
+
+  if (user.is_bot) {
+    // Only Pipka is listened to: her messages go into Blackjack's history, and Blackjack
+    // answers her (a couple of times at most) when Pipka addresses her directly.
+    if (!isBot('pip', user)) return;
+    const pipTag = user.username ? `@${user.username}` : 'Пипка';
+    const history = rememberBlackjackConversationMessage(chatId, topicId, pipTag, text);
+    const addressed = hasBlackjackMention(text) || mentionsBot('bj', text) || isBot('bj', msg.reply_to_message?.from);
+    if (!addressed || !checkBlackjackTopicPermission(topicId).canReply) return;
+    if (!allowBotToBotReply(chatId, msg.message_thread_id)) return;
+    const reply = await blackjackChatReply({ text, senderUsername: pipTag, senderDisplayName: 'Пипка', conversationHistory: history });
+    await sendBlackjackReply(chatId, topicId, msg.message_id, reply);
+    rememberBlackjackConversationMessage(chatId, topicId, 'Блэкджек', reply);
+    return;
+  }
 
   const senderUsername = user.username ? `@${user.username}` : `@id${user.id}`;
   const senderDisplayName = [user.first_name, user.last_name].filter(Boolean).join(' ') || senderUsername;
@@ -629,6 +646,7 @@ async function processBlackjackUpdate(
     // Send reply to Telegram
     if (result.replyText) {
       await sendBlackjackReply(chatId, topicId, msg.message_id, result.replyText);
+      rememberBlackjackConversationMessage(chatId, topicId, 'Блэкджек', result.replyText);
     }
   } catch (err: any) {
     addBlackjackLog('error', `Ошибка обработки сообщения: ${err.message}`);
