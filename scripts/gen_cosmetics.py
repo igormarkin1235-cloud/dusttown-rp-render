@@ -56,12 +56,12 @@ bg_common = [("Бункер", "#09090b", "#27272a", "🏚"), ("Карбон", "#
 for i, (nm, bgc, br, ic) in enumerate(bg_common, 1):
     add("bg", i, nm, "common", ic)
     css.append(f".cos-bg-{i:02d}{{background:{bgc};border-color:{br}!important}}")
-bg_rare = [("Закат над Пустошью", "#3b0d0d,#4c1d95", "#9a3412", "🌄"), ("Глубина океана", "#082f49,#1e1b4b", "#0369a1", "🌊"),
-           ("Аметистовая жеода", "#1e0b2e,#3b0764", "#7e22ce", "💜"), ("Золотая пыль", "#1c1405,#422006", "#a16207", "✨"),
-           ("Токсичный туман", "#052e16,#1a2e05", "#4d7c0f", "☣️"), ("Северный лёд", "#0c1a2b,#164e63", "#0e7490", "❄️")]
-for j, (nm, cols, br, ic) in enumerate(bg_rare, 9):
+bg_rare = [("Надежда", "emblem_hope", "#16a34a", "⛓"), ("Министерство Морали", "emblem_morale", "#f9a8d4", "🎈"),
+           ("Стальные Рейнджеры", "emblem_mwt", "#ef4444", "⚔️"), ("Министерство Имиджа", "emblem_image", "#a855f7", "💎"),
+           ("Министерство Мира", "emblem_peace", "#facc15", "🦋"), ("Министерство Крутости", "emblem_awesome", "#22c55e", "⚡")]
+for j, (nm, img, br, ic) in enumerate(bg_rare, 9):
     add("bg", j, nm, "rare", ic)
-    css.append(f".cos-bg-{j:02d}{{background:linear-gradient(135deg,{cols});border-color:{br}!important}}")
+    css.append(f".cos-bg-{j:02d}{{background:linear-gradient(90deg,rgba(9,9,11,.82),rgba(9,9,11,.35) 55%,rgba(9,9,11,.75)),url('/backgrounds/studio/{img}.jpg') center/cover;border-color:{br}!important}}")
 bg_epic = [
     ("Аврора", "🌌", "background:linear-gradient(120deg,#022c22,#064e3b,#1e1b4b,#4c1d95,#022c22);background-size:300% 300%;animation:cos-shift-bg 10s ease infinite;border-color:#10b981!important"),
     ("Радиационный шторм", "⚡", "background:radial-gradient(circle at 30% 20%,rgba(163,230,53,.25),transparent 45%),#0a0f05;animation:cos-storm 2.6s ease-in-out infinite;border-color:#65a30d!important"),
@@ -134,32 +134,38 @@ for k, (nm, grad, glow, ic) in enumerate(card_leg, 19):
 
 # ---------------- THEME (profile header background) ----------------
 th_common = [("Чистый бункер", "#18181b,#09090b", "🏚"), ("Песчаная буря", "#292524,#1c1917", "🏜"), ("Ночная смена", "#0f172a,#020617", "🌙"),
-             ("Хвойный лес", "#052e16,#022c22", "🌲"), ("Кирпич Мэйнхэттена", "#3f1d1d,#1c0a0a", "🧱"), ("Лиловый вечер", "#2e1065,#0b0718", "🌆"),
-             ("Морской туман", "#083344,#020617", "🌫"), ("Сталь и ржавчина", "#27272a,#431407", "🔩")]
+             ("Хвойный лес", "#052e16,#022c22", "🌲"), ("Кирпич Мэйнхэттена", "#3f1d1d,#1c0a0a", "🧱"), ("Лиловый вечер", "#2e1065,#0b0718", "🌆")]
 for i, (nm, cols, ic) in enumerate(th_common, 1):
     add("theme", i, nm, "common", ic)
     css.append(f".cos-theme-{i:02d}{{background:linear-gradient(160deg,{cols})}}")
-th_rare_imgs = [("Пики на закате", "sunset_peaks.jpg", "🏔"), ("Багровый каньон", "crimson_canyon.jpg", "🏜"), ("Лунный лес", "moonlit_forest.jpg", "🌕"),
-                ("Ледяная башня", "blizzard_tower.jpg", "❄️"), ("Стойло-Тек", "stable_tec.jpg", "🏭"), ("Спаркл-Кола", "sparkle_cola.jpg", "🥤")]
-for j, (nm, img, ic) in enumerate(th_rare_imgs, 9):
+ART = "linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/{img}.jpg') {pos}/cover"
+# common sketches: simple drawings, no effects
+for i, (nm, img, pos, ic) in enumerate([("Скетч: Литлпип", "littlepip_sketch", "center 30%", "✏️"), ("Скетч: Стойло 29", "stable29", "center 55%", "🚪")], 7):
+    add("theme", i, nm, "common", ic)
+    css.append(f".cos-theme-{i:02d}{{background:{ART.format(img=img, pos=pos)};filter:grayscale(.15)}}")
+th_rare = [("Дёрпи и Нюка-Кола", "derpy_nuka", "center 25%", "🥤"), ("Пегаска под дождём", "rain_pegasus", "center 30%", "🌧"),
+           ("Танкистка", "tank_crew", "center", "🪖"), ("Литлпип и Вельвет", "littlepip_velvet", "center", "📟"),
+           ("Гавань Твайлайт", "harbor_twilight", "center", "⚓"), ("Опять Старлайт", "starlight_comic", "center", "📜")]
+for j, (nm, img, pos, ic) in enumerate(th_rare, 9):
     add("theme", j, nm, "rare", ic)
-    css.append(f".cos-theme-{j:02d}{{background:linear-gradient(180deg,rgba(9,9,11,.25),rgba(9,9,11,.85)),url('/backgrounds/{img}') center/cover}}")
+    css.append(f".cos-theme-{j:02d}{{background:{ART.format(img=img, pos=pos)}}}")
+# epic: art + animation
 th_epic = [
-    ("Северное сияние", "🌌", "background:linear-gradient(120deg,#022c22,#065f46,#312e81,#6d28d9,#022c22);background-size:300% 300%;animation:cos-shift-bg 9s ease infinite"),
-    ("Рад-шторм", "⚡", "background:radial-gradient(circle at 20% 30%,rgba(163,230,53,.35),transparent 40%),radial-gradient(circle at 80% 70%,rgba(34,197,94,.25),transparent 45%),#050a02;animation:cos-storm 2.4s ease-in-out infinite"),
-    ("Сигнал глитча", "📺", "background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 2px,transparent 2px 4px),linear-gradient(90deg,#1a0526,#031a24);animation:cos-glitch 2.6s steps(1) infinite"),
-    ("Пламя Тартара", "🔥", "background:radial-gradient(ellipse at 50% 120%,rgba(249,115,22,.6),rgba(220,38,38,.25) 40%,transparent 70%),#120404;animation:cos-reactor 1.8s ease-in-out infinite"),
+    ("Нью-Пегас на закате", "🌇", f"background:{ART.format(img='new_pegasus', pos='center')};animation:cos-heat 3s ease-in-out infinite"),
+    ("Щит под обстрелом", "🛡", f"background:{ART.format(img='shield_barrage', pos='center')};animation:cos-flicker 2.2s infinite"),
+    ("Ракеты над фермой", "🚀", f"background:{ART.format(img='farm_missiles', pos='center 40%')};background-size:cover;animation:cos-pan-up 14s ease-in-out infinite alternate"),
+    ("Ярость", "💚", f"background:radial-gradient(circle at 30% 20%,rgba(74,222,128,.35),transparent 45%),{ART.format(img='rage_unicorn', pos='center 35%')};animation:cos-storm 1.8s ease-in-out infinite"),
 ]
 for k, (nm, ic, rule) in enumerate(th_epic, 15):
     add("theme", k, nm, "epic", ic)
     css.append(f".cos-theme-{k:02d}{{{rule}}}")
-th_leg = [
-    ("Звездопад Селестии", "⭐", "background-color:#0b0a1a;background-image:radial-gradient(2px 2px at 12% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 62% 52%,#fde68a,transparent),radial-gradient(2px 2px at 38% 78%,#fff,transparent),radial-gradient(1.5px 1.5px at 82% 18%,#c4b5fd,transparent),radial-gradient(1px 1px at 22% 62%,#fff,transparent),radial-gradient(1.5px 1.5px at 72% 88%,#fff,transparent),linear-gradient(180deg,#0b0a1a,#312e81);animation:cos-twinkle 2.6s ease-in-out infinite"),
-    ("Сердце реактора", "☢️", "background:radial-gradient(circle at 50% 110%,rgba(190,242,100,.7),rgba(132,204,22,.2) 35%,transparent 60%),repeating-conic-gradient(from var(--cos-angle) at 50% 110%,rgba(163,230,53,.14) 0 6deg,transparent 6deg 18deg),#050801;animation:cos-angle 12s linear infinite,cos-reactor 2s ease-in-out infinite"),
-]
-for k, (nm, ic, rule) in enumerate(th_leg, 19):
-    add("theme", k, nm, "legendary", ic)
-    css.append(f".cos-theme-{k:02d}{{{rule}}}")
+# legendary: art + living effects (glow, drifting sparks)
+add("theme", 19, "Феникс над руинами", "legendary", "🔥")
+css.append(f".cos-theme-19{{background:{ART.format(img='heroes_phoenix', pos='center 20%')};animation:cos-slow-zoom 18s ease-in-out infinite alternate}}"
+           ".cos-theme-19::after{content:'';position:absolute;inset:0;background-image:radial-gradient(2px 2px at 20% 80%,#86efac,transparent),radial-gradient(2px 2px at 60% 70%,#4ade80,transparent),radial-gradient(1.5px 1.5px at 80% 85%,#bbf7d0,transparent),radial-gradient(2px 2px at 40% 90%,#22c55e,transparent);animation:cos-sparks 3.5s linear infinite;mix-blend-mode:screen}")
+add("theme", 20, "Голос Вельвет", "legendary", "🎶")
+css.append(f".cos-theme-20{{background:{ART.format(img='velvet_glow', pos='center 35%')};animation:cos-twinkle 3s ease-in-out infinite}}"
+           ".cos-theme-20::after{content:'';position:absolute;inset:-40%;background:conic-gradient(from var(--cos-angle),transparent 0 70%,rgba(251,191,36,.35) 80%,transparent 90%);animation:cos-angle 6s linear infinite;mix-blend-mode:screen}")
 
 assert len(items) == 100, len(items)
 
@@ -179,6 +185,10 @@ base = r"""
 @keyframes cos-storm { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
 @keyframes cos-glitch { 0%,100% { background-position: 0 0; } 33% { background-position: 2px 0; } 66% { background-position: -2px 1px; } }
 @keyframes cos-twinkle { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.5); } }
+@keyframes cos-heat { 0%,100% { filter: saturate(1) brightness(1); } 50% { filter: saturate(1.35) brightness(1.15) hue-rotate(-8deg); } }
+@keyframes cos-pan-up { from { background-position: center 60%; } to { background-position: center 20%; } }
+@keyframes cos-slow-zoom { from { background-size: 100% auto; } to { background-size: 115% auto; } }
+@keyframes cos-sparks { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-60%); opacity: 0; } }
 @keyframes cos-reactor { 0%,100% { filter: brightness(1) saturate(1); } 50% { filter: brightness(1.3) saturate(1.3); } }
 
 /* Avatar frame: ring painted by ::before behind the photo */

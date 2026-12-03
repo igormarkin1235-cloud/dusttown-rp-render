@@ -248,49 +248,49 @@ export const COSMETICS: CosmeticItem[] = [
   {
     "id": "cos_bg_09",
     "tab": "bg",
-    "name": "Закат над Пустошью",
+    "name": "Надежда",
     "rarity": "rare",
-    "icon": "🌄",
+    "icon": "⛓",
     "value": "cos-bg-09"
   },
   {
     "id": "cos_bg_10",
     "tab": "bg",
-    "name": "Глубина океана",
+    "name": "Министерство Морали",
     "rarity": "rare",
-    "icon": "🌊",
+    "icon": "🎈",
     "value": "cos-bg-10"
   },
   {
     "id": "cos_bg_11",
     "tab": "bg",
-    "name": "Аметистовая жеода",
+    "name": "Стальные Рейнджеры",
     "rarity": "rare",
-    "icon": "💜",
+    "icon": "⚔️",
     "value": "cos-bg-11"
   },
   {
     "id": "cos_bg_12",
     "tab": "bg",
-    "name": "Золотая пыль",
+    "name": "Министерство Имиджа",
     "rarity": "rare",
-    "icon": "✨",
+    "icon": "💎",
     "value": "cos-bg-12"
   },
   {
     "id": "cos_bg_13",
     "tab": "bg",
-    "name": "Токсичный туман",
+    "name": "Министерство Мира",
     "rarity": "rare",
-    "icon": "☣️",
+    "icon": "🦋",
     "value": "cos-bg-13"
   },
   {
     "id": "cos_bg_14",
     "tab": "bg",
-    "name": "Северный лёд",
+    "name": "Министерство Крутости",
     "rarity": "rare",
-    "icon": "❄️",
+    "icon": "⚡",
     "value": "cos-bg-14"
   },
   {
@@ -712,113 +712,113 @@ export const COSMETICS: CosmeticItem[] = [
   {
     "id": "cos_theme_07",
     "tab": "theme",
-    "name": "Морской туман",
+    "name": "Скетч: Литлпип",
     "rarity": "common",
-    "icon": "🌫",
+    "icon": "✏️",
     "value": "cos-theme-07"
   },
   {
     "id": "cos_theme_08",
     "tab": "theme",
-    "name": "Сталь и ржавчина",
+    "name": "Скетч: Стойло 29",
     "rarity": "common",
-    "icon": "🔩",
+    "icon": "🚪",
     "value": "cos-theme-08"
   },
   {
     "id": "cos_theme_09",
     "tab": "theme",
-    "name": "Пики на закате",
+    "name": "Дёрпи и Нюка-Кола",
     "rarity": "rare",
-    "icon": "🏔",
+    "icon": "🥤",
     "value": "cos-theme-09"
   },
   {
     "id": "cos_theme_10",
     "tab": "theme",
-    "name": "Багровый каньон",
+    "name": "Пегаска под дождём",
     "rarity": "rare",
-    "icon": "🏜",
+    "icon": "🌧",
     "value": "cos-theme-10"
   },
   {
     "id": "cos_theme_11",
     "tab": "theme",
-    "name": "Лунный лес",
+    "name": "Танкистка",
     "rarity": "rare",
-    "icon": "🌕",
+    "icon": "🪖",
     "value": "cos-theme-11"
   },
   {
     "id": "cos_theme_12",
     "tab": "theme",
-    "name": "Ледяная башня",
+    "name": "Литлпип и Вельвет",
     "rarity": "rare",
-    "icon": "❄️",
+    "icon": "📟",
     "value": "cos-theme-12"
   },
   {
     "id": "cos_theme_13",
     "tab": "theme",
-    "name": "Стойло-Тек",
+    "name": "Гавань Твайлайт",
     "rarity": "rare",
-    "icon": "🏭",
+    "icon": "⚓",
     "value": "cos-theme-13"
   },
   {
     "id": "cos_theme_14",
     "tab": "theme",
-    "name": "Спаркл-Кола",
+    "name": "Опять Старлайт",
     "rarity": "rare",
-    "icon": "🥤",
+    "icon": "📜",
     "value": "cos-theme-14"
   },
   {
     "id": "cos_theme_15",
     "tab": "theme",
-    "name": "Северное сияние",
+    "name": "Нью-Пегас на закате",
     "rarity": "epic",
-    "icon": "🌌",
+    "icon": "🌇",
     "value": "cos-theme-15"
   },
   {
     "id": "cos_theme_16",
     "tab": "theme",
-    "name": "Рад-шторм",
+    "name": "Щит под обстрелом",
     "rarity": "epic",
-    "icon": "⚡",
+    "icon": "🛡",
     "value": "cos-theme-16"
   },
   {
     "id": "cos_theme_17",
     "tab": "theme",
-    "name": "Сигнал глитча",
+    "name": "Ракеты над фермой",
     "rarity": "epic",
-    "icon": "📺",
+    "icon": "🚀",
     "value": "cos-theme-17"
   },
   {
     "id": "cos_theme_18",
     "tab": "theme",
-    "name": "Пламя Тартара",
+    "name": "Ярость",
     "rarity": "epic",
-    "icon": "🔥",
+    "icon": "💚",
     "value": "cos-theme-18"
   },
   {
     "id": "cos_theme_19",
     "tab": "theme",
-    "name": "Звездопад Селестии",
+    "name": "Феникс над руинами",
     "rarity": "legendary",
-    "icon": "⭐",
+    "icon": "🔥",
     "value": "cos-theme-19"
   },
   {
     "id": "cos_theme_20",
     "tab": "theme",
-    "name": "Сердце реактора",
+    "name": "Голос Вельвет",
     "rarity": "legendary",
-    "icon": "☢️",
+    "icon": "🎶",
     "value": "cos-theme-20"
   }
 ];

@@ -13,6 +13,10 @@
 @keyframes cos-storm { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
 @keyframes cos-glitch { 0%,100% { background-position: 0 0; } 33% { background-position: 2px 0; } 66% { background-position: -2px 1px; } }
 @keyframes cos-twinkle { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.5); } }
+@keyframes cos-heat { 0%,100% { filter: saturate(1) brightness(1); } 50% { filter: saturate(1.35) brightness(1.15) hue-rotate(-8deg); } }
+@keyframes cos-pan-up { from { background-position: center 60%; } to { background-position: center 20%; } }
+@keyframes cos-slow-zoom { from { background-size: 100% auto; } to { background-size: 115% auto; } }
+@keyframes cos-sparks { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-60%); opacity: 0; } }
 @keyframes cos-reactor { 0%,100% { filter: brightness(1) saturate(1); } 50% { filter: brightness(1.3) saturate(1.3); } }
 
 /* Avatar frame: ring painted by ::before behind the photo */
@@ -54,12 +58,12 @@
 .cos-bg-06{background:#170b1a;border-color:#3b1d40!important}
 .cos-bg-07{background:#08140e;border-color:#1f3d2b!important}
 .cos-bg-08{background:#151515;border-color:#3a3a3a!important}
-.cos-bg-09{background:linear-gradient(135deg,#3b0d0d,#4c1d95);border-color:#9a3412!important}
-.cos-bg-10{background:linear-gradient(135deg,#082f49,#1e1b4b);border-color:#0369a1!important}
-.cos-bg-11{background:linear-gradient(135deg,#1e0b2e,#3b0764);border-color:#7e22ce!important}
-.cos-bg-12{background:linear-gradient(135deg,#1c1405,#422006);border-color:#a16207!important}
-.cos-bg-13{background:linear-gradient(135deg,#052e16,#1a2e05);border-color:#4d7c0f!important}
-.cos-bg-14{background:linear-gradient(135deg,#0c1a2b,#164e63);border-color:#0e7490!important}
+.cos-bg-09{background:linear-gradient(90deg,rgba(9,9,11,.82),rgba(9,9,11,.35) 55%,rgba(9,9,11,.75)),url('/backgrounds/studio/emblem_hope.jpg') center/cover;border-color:#16a34a!important}
+.cos-bg-10{background:linear-gradient(90deg,rgba(9,9,11,.82),rgba(9,9,11,.35) 55%,rgba(9,9,11,.75)),url('/backgrounds/studio/emblem_morale.jpg') center/cover;border-color:#f9a8d4!important}
+.cos-bg-11{background:linear-gradient(90deg,rgba(9,9,11,.82),rgba(9,9,11,.35) 55%,rgba(9,9,11,.75)),url('/backgrounds/studio/emblem_mwt.jpg') center/cover;border-color:#ef4444!important}
+.cos-bg-12{background:linear-gradient(90deg,rgba(9,9,11,.82),rgba(9,9,11,.35) 55%,rgba(9,9,11,.75)),url('/backgrounds/studio/emblem_image.jpg') center/cover;border-color:#a855f7!important}
+.cos-bg-13{background:linear-gradient(90deg,rgba(9,9,11,.82),rgba(9,9,11,.35) 55%,rgba(9,9,11,.75)),url('/backgrounds/studio/emblem_peace.jpg') center/cover;border-color:#facc15!important}
+.cos-bg-14{background:linear-gradient(90deg,rgba(9,9,11,.82),rgba(9,9,11,.35) 55%,rgba(9,9,11,.75)),url('/backgrounds/studio/emblem_awesome.jpg') center/cover;border-color:#22c55e!important}
 .cos-bg-15{background:linear-gradient(120deg,#022c22,#064e3b,#1e1b4b,#4c1d95,#022c22);background-size:300% 300%;animation:cos-shift-bg 10s ease infinite;border-color:#10b981!important}
 .cos-bg-16{background:radial-gradient(circle at 30% 20%,rgba(163,230,53,.25),transparent 45%),#0a0f05;animation:cos-storm 2.6s ease-in-out infinite;border-color:#65a30d!important}
 .cos-bg-17{background:repeating-linear-gradient(0deg,rgba(255,255,255,.04) 0 2px,transparent 2px 4px),linear-gradient(90deg,#0f0717,#07131a);animation:cos-glitch 3s steps(1) infinite;border-color:#c026d3!important}
@@ -112,17 +116,17 @@
 .cos-theme-04{background:linear-gradient(160deg,#052e16,#022c22)}
 .cos-theme-05{background:linear-gradient(160deg,#3f1d1d,#1c0a0a)}
 .cos-theme-06{background:linear-gradient(160deg,#2e1065,#0b0718)}
-.cos-theme-07{background:linear-gradient(160deg,#083344,#020617)}
-.cos-theme-08{background:linear-gradient(160deg,#27272a,#431407)}
-.cos-theme-09{background:linear-gradient(180deg,rgba(9,9,11,.25),rgba(9,9,11,.85)),url('/backgrounds/sunset_peaks.jpg') center/cover}
-.cos-theme-10{background:linear-gradient(180deg,rgba(9,9,11,.25),rgba(9,9,11,.85)),url('/backgrounds/crimson_canyon.jpg') center/cover}
-.cos-theme-11{background:linear-gradient(180deg,rgba(9,9,11,.25),rgba(9,9,11,.85)),url('/backgrounds/moonlit_forest.jpg') center/cover}
-.cos-theme-12{background:linear-gradient(180deg,rgba(9,9,11,.25),rgba(9,9,11,.85)),url('/backgrounds/blizzard_tower.jpg') center/cover}
-.cos-theme-13{background:linear-gradient(180deg,rgba(9,9,11,.25),rgba(9,9,11,.85)),url('/backgrounds/stable_tec.jpg') center/cover}
-.cos-theme-14{background:linear-gradient(180deg,rgba(9,9,11,.25),rgba(9,9,11,.85)),url('/backgrounds/sparkle_cola.jpg') center/cover}
-.cos-theme-15{background:linear-gradient(120deg,#022c22,#065f46,#312e81,#6d28d9,#022c22);background-size:300% 300%;animation:cos-shift-bg 9s ease infinite}
-.cos-theme-16{background:radial-gradient(circle at 20% 30%,rgba(163,230,53,.35),transparent 40%),radial-gradient(circle at 80% 70%,rgba(34,197,94,.25),transparent 45%),#050a02;animation:cos-storm 2.4s ease-in-out infinite}
-.cos-theme-17{background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 2px,transparent 2px 4px),linear-gradient(90deg,#1a0526,#031a24);animation:cos-glitch 2.6s steps(1) infinite}
-.cos-theme-18{background:radial-gradient(ellipse at 50% 120%,rgba(249,115,22,.6),rgba(220,38,38,.25) 40%,transparent 70%),#120404;animation:cos-reactor 1.8s ease-in-out infinite}
-.cos-theme-19{background-color:#0b0a1a;background-image:radial-gradient(2px 2px at 12% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 62% 52%,#fde68a,transparent),radial-gradient(2px 2px at 38% 78%,#fff,transparent),radial-gradient(1.5px 1.5px at 82% 18%,#c4b5fd,transparent),radial-gradient(1px 1px at 22% 62%,#fff,transparent),radial-gradient(1.5px 1.5px at 72% 88%,#fff,transparent),linear-gradient(180deg,#0b0a1a,#312e81);animation:cos-twinkle 2.6s ease-in-out infinite}
-.cos-theme-20{background:radial-gradient(circle at 50% 110%,rgba(190,242,100,.7),rgba(132,204,22,.2) 35%,transparent 60%),repeating-conic-gradient(from var(--cos-angle) at 50% 110%,rgba(163,230,53,.14) 0 6deg,transparent 6deg 18deg),#050801;animation:cos-angle 12s linear infinite,cos-reactor 2s ease-in-out infinite}
+.cos-theme-07{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/littlepip_sketch.jpg') center 30%/cover;filter:grayscale(.15)}
+.cos-theme-08{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/stable29.jpg') center 55%/cover;filter:grayscale(.15)}
+.cos-theme-09{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/derpy_nuka.jpg') center 25%/cover}
+.cos-theme-10{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/rain_pegasus.jpg') center 30%/cover}
+.cos-theme-11{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/tank_crew.jpg') center/cover}
+.cos-theme-12{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/littlepip_velvet.jpg') center/cover}
+.cos-theme-13{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/harbor_twilight.jpg') center/cover}
+.cos-theme-14{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/starlight_comic.jpg') center/cover}
+.cos-theme-15{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/new_pegasus.jpg') center/cover;animation:cos-heat 3s ease-in-out infinite}
+.cos-theme-16{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/shield_barrage.jpg') center/cover;animation:cos-flicker 2.2s infinite}
+.cos-theme-17{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/farm_missiles.jpg') center 40%/cover;background-size:cover;animation:cos-pan-up 14s ease-in-out infinite alternate}
+.cos-theme-18{background:radial-gradient(circle at 30% 20%,rgba(74,222,128,.35),transparent 45%),linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/rage_unicorn.jpg') center 35%/cover;animation:cos-storm 1.8s ease-in-out infinite}
+.cos-theme-19{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/heroes_phoenix.jpg') center 20%/cover;animation:cos-slow-zoom 18s ease-in-out infinite alternate}.cos-theme-19::after{content:'';position:absolute;inset:0;background-image:radial-gradient(2px 2px at 20% 80%,#86efac,transparent),radial-gradient(2px 2px at 60% 70%,#4ade80,transparent),radial-gradient(1.5px 1.5px at 80% 85%,#bbf7d0,transparent),radial-gradient(2px 2px at 40% 90%,#22c55e,transparent);animation:cos-sparks 3.5s linear infinite;mix-blend-mode:screen}
+.cos-theme-20{background:linear-gradient(180deg,rgba(9,9,11,.15),rgba(9,9,11,.8)),url('/backgrounds/studio/velvet_glow.jpg') center 35%/cover;animation:cos-twinkle 3s ease-in-out infinite}.cos-theme-20::after{content:'';position:absolute;inset:-40%;background:conic-gradient(from var(--cos-angle),transparent 0 70%,rgba(251,191,36,.35) 80%,transparent 90%);animation:cos-angle 6s linear infinite;mix-blend-mode:screen}
